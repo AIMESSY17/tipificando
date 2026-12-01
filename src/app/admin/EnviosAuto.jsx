@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { PROVINCIAS, MODALIDADES, cfgEnvio, precioFinal, demoraTexto, tieneMedidas } from "@/lib/envio";
-import { useAdm, useDatos, q, money, Esqueleto, ErrorCarga, Segmento, mensajeError } from "./ui";
+import { PROVINCIAS, MODALIDADES, cfgEnvio, precioLista, demoraTexto, tieneMedidas } from "@/lib/envio";
+import { useAdm, useDatos, q, money, Esqueleto, ErrorCarga, mensajeError } from "./ui";
 
 // Ajustes de la cotización automática de Andreani (vía Zipnova), simulador y tabla de respaldo.
 // El factor y el margen son privados: se guardan en settings (envio_cfg) y solo los ve el panel y el servidor.
@@ -46,11 +46,14 @@ export default function EnviosAuto() {
 
   const guardar = async () => {
     setBusy(true);
-    const { error } = await db.from("settings").upsert([{ key: "envio_cfg", value: cfgLimpia() }, { key: "envio_respaldo", value: respLimpio() }]);
+    // el descuento se edita aparte (DescuentoEnvio): se conserva el último guardado
+    const { data: fila } = await db.from("settings").select("value").eq("key", "envio_cfg").maybeSingle();
+    const nueva = cfgEnvio({ ...cfgLimpia(), descuento: cfgEnvio(fila?.value).descuento });
+    const { error } = await db.from("settings").upsert([{ key: "envio_cfg", value: nueva }, { key: "envio_respaldo", value: respLimpio() }]);
     setBusy(false);
     if (error) return toast(mensajeError(error));
     await refrescarTienda();
-    setCfg(cfgLimpia());
+    setCfg(nueva);
     setSucio(false);
     toast("Ajustes de envío guardados ✓");
   };
@@ -63,13 +66,11 @@ export default function EnviosAuto() {
   return (
     <>
       <p className="adm-label">Cotización automática de Andreani</p>
-      <p className="adm-ayuda">Cuando el cliente elige «Envío por Andreani», el costo se calcula solo con su código postal. Usamos Zipnova únicamente para cotizar: el envío real lo despachás vos con tu cuenta de Andreani.</p>
+      <p className="adm-ayuda">El costo se calcula solo con el código postal del cliente, desde tu depósito en Salta. Usamos Zipnova únicamente para cotizar: toma el precio de Andreani y, si Zipnova todavía no lo devuelve, el del transporte más barato como referencia (ajustala con el factor). El cliente solo ve «Andreani». El envío real lo despachás vos con tu cuenta de Andreani.</p>
       {sinMedidas.length > 0 && (
         <div className="adm-alerta">Faltan peso o medidas en {sinMedidas.length} {sinMedidas.length === 1 ? "pieza" : "piezas"} ({sinMedidas.map((p) => p.name).join(", ")}). Sin eso no se puede cotizar: cargalos en Piezas.</div>
       )}
 
-      <p className="adm-label">Transporte de referencia</p>
-      <Segmento valor={cfg.referencia} onChange={(v) => set("referencia", v)} opciones={[["andreani", "Andreani, si no el más barato"], ["barato", "Siempre el más barato"]]} />
       <div className="adm-grupo campos">
         <div className="adm-dos">
           <label>Factor de ajuste<input inputMode="decimal" value={cfg.factor} onChange={(e) => set("factor", e.target.value.replace(/[^\d.,]/g, ""))} /></label>
@@ -79,12 +80,12 @@ export default function EnviosAuto() {
           <label>Redondear a <small>($, 0 = no)</small><input inputMode="numeric" value={cfg.redondeo} onChange={(e) => set("redondeo", e.target.value.replace(/\D/g, ""))} /></label>
           <label>Envío gratis desde <small>($, 0 = nunca)</small><input inputMode="numeric" value={cfg.gratis_desde || ""} placeholder="0" onChange={(e) => set("gratis_desde", e.target.value.replace(/\D/g, ""))} /></label>
         </div>
-        <p className="adm-ayuda">Precio al cliente = precio de referencia × factor × (1 + margen) → redondeado. Ej: referencia $10.000 con factor {c.factor} y margen {c.margen}% → <b>{money(precioFinal(10000, c))}</b>.</p>
+        <p className="adm-ayuda">Cotización = precio de Andreani en Zipnova × factor × (1 + margen) → redondeado. Ej: $10.000 con factor {c.factor} y margen {c.margen}% → <b>{money(precioLista(10000, c))}</b>. Después se aplica el descuento de envío de arriba.</p>
       </div>
 
       <details className="adm-detalles">
         <summary>Tabla de respaldo por provincia <small>(se usa solo si Zipnova no responde)</small></summary>
-        <p className="adm-ayuda">Poné el precio FINAL que paga el cliente (no se le aplica factor ni margen). Si dejás una provincia vacía y Zipnova falla, el cliente ve «Envío a coordinar».</p>
+        <p className="adm-ayuda">Poné el precio de Andreani para el cliente (no se le aplica factor ni margen; el descuento de envío sí). Si dejás una provincia vacía y Zipnova falla, el cliente ve «Envío a coordinar».</p>
         <div className="adm-respaldo">
           <span /><b>A domicilio</b><b>A sucursal</b>
           {PROVINCIAS.map((p) => (
@@ -149,7 +150,7 @@ function Simulador({ cfg, prods }) {
       {err && <p className="adm-err" role="alert">{err}</p>}
       {r && (
         <>
-          <p className="adm-label">Lo que devuelve Zipnova</p>
+          <p className="adm-label">Lo que devuelve Zipnova <small>(desde {r.origen})</small></p>
           <div className="adm-caja">
             {r.transportes.map((t, i) => (
               <div className="adm-dato" key={i}>
@@ -164,7 +165,8 @@ function Simulador({ cfg, prods }) {
             {Object.entries(r.referencias).map(([m, x]) => (
               <div key={m}>
                 <div className="adm-dato"><span>{MODALIDADES[m]} · referencia ({x.carrier})</span><b>{money(x.ref)}</b></div>
-                <div className="adm-dato"><span>Precio final al comprador</span><b>{money(x.final)}</b></div>
+                {x.descuento > 0 && <div className="adm-dato"><span>Cotización sin descuento</span><b>{money(x.lista)}</b></div>}
+                <div className="adm-dato"><span>Precio final al comprador{x.descuento > 0 ? ` (${x.descuento}% OFF)` : ""}</span><b>{money(x.final)}</b></div>
               </div>
             ))}
             {!Object.keys(r.referencias).length && <p className="adm-ayuda">Zipnova no devolvió opciones para ese destino.</p>}

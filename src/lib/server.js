@@ -43,7 +43,15 @@ export function adminDb() {
   return createClient(url, service, { auth: { persistSession: false } });
 }
 
-const seed = () => ({ products: seedProducts, settings: seedSettings, envios: seedEnvios, source: "seed" });
+// Andreani es la ÚNICA forma de envío: cualquier otra opción que haya quedado en la base (retiro, a coordinar,
+// costo fijo) no se ofrece. Si no hay una fila de Andreani activa, se usa la de por defecto.
+const ANDREANI_DEF = seedEnvios.find((e) => e.kind === "andreani");
+const soloAndreani = (lista) => {
+  const andr = (lista || []).filter((e) => e.kind === "andreani");
+  return andr.length ? andr.slice(0, 1) : [ANDREANI_DEF];
+};
+
+const seed = () => ({ products: seedProducts, settings: seedSettings, envios: soloAndreani(seedEnvios), source: "seed" });
 
 // Devuelve al stock las reservas vencidas (supabase/stock.sql). Si la base todavía no tiene
 // stock.sql, no pasa nada. Devuelve cuántos pedidos liberó.
@@ -80,13 +88,12 @@ async function leerCatalogo() {
   }
   const settings = { ...seedSettings };
   for (const r of rows || []) settings[r.key] = r.value;
-  // si todavía no se corrió el schema nuevo (sin tabla de envíos), se usan las opciones por defecto
-  const envios = envRes.error ? seedEnvios : envRes.data?.length ? envRes.data : [seedEnvios[1]];
+  const envios = soloAndreani(envRes.error ? [] : envRes.data);
   return { products, settings, envios, source: "supabase" };
 }
 
 // Catálogo cacheado: se renueva solo cada 60 s y al instante cuando el panel guarda (tag "catalogo").
-export const getCatalog = unstable_cache(leerCatalogo, ["catalogo-v2"], { revalidate: 60, tags: ["catalogo"] });
+export const getCatalog = unstable_cache(leerCatalogo, ["catalogo-v3"], { revalidate: 60, tags: ["catalogo"] });
 
 // Cotiza un carrito: precios, cupón y envío SIEMPRE calculados acá, en el servidor.
 export async function cotizar(body = {}) {

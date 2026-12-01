@@ -257,11 +257,13 @@ El stock es **opcional y por pieza**: mientras no lo prendas, la pieza se vende 
 - **Más → Ajustes:** textos de la tienda, WhatsApp, tiempo de producción general, datos del negocio (van al pie y al comprobante), **Estado de la tienda** (tildes verdes/rojos: base de datos, Mercado Pago, webhook, credenciales, URL y mails) y **administradores** (para invitar a alguien más al panel).
 
 ### Envío por Andreani (cálculo automático)
-La tienda **cotiza** el envío con Zipnova según el código postal del cliente, pero **no despacha nada**: el envío real lo cargás vos a mano con tu cuenta de Andreani.
+**Andreani es la única forma de envío** de la tienda (a domicilio o a sucursal): en el checkout no aparece retiro, «a coordinar» ni costo fijo, aunque hayan quedado cargados en la base. La tienda **cotiza** el envío con Zipnova según el código postal del cliente, **desde Salta** (`ENVIO_ORIGEN_*` y `ZIPNOVA_ORIGIN_ID`, ver `.env.example`), pero **no despacha nada**: el envío real lo cargás vos a mano con tu cuenta de Andreani.
+
+**Descuento de envío:** en **Más → Envíos → «Descuento de envío Andreani (%)»** ponés un número (ej: 30). Se descuenta de la cotización (también de la tabla de respaldo), el checkout muestra el precio tachado y la tienda muestra el cartel **«Envío con 30% OFF · Andreani»** en la ficha de cada pieza, en el carrito y al pagar. Con 0 no hay descuento ni cartel. Ahí mismo ves un ejemplo en vivo de cómo queda el precio.
 
 **Qué tenés que cargar una vez**
 1. **Más → Piezas →** entrá a cada pieza → «Envío: peso y caja»: peso con la pieza ya embalada (gramos) y medidas de la caja (alto, ancho, largo en cm). Las 10 piezas vienen con valores **estimados** (se marcan «Envío estimado»): pesalas embaladas y corregilos. Si a una pieza le falta, el panel te avisa y esa pieza no se puede cotizar.
-2. **Más → Envíos →** abajo, «Cotización automática»: transporte de referencia, factor, margen, redondeo y envío gratis (opcional). Ahí también está la **tabla de respaldo** (por provincia, a domicilio y a sucursal) que se usa **solo** si Zipnova no responde.
+2. **Más → Envíos →** abajo, «Cotización automática»: factor, margen, redondeo y envío gratis (opcional). Ahí también está la **tabla de respaldo** (por provincia, a domicilio y a sucursal) que se usa **solo** si Zipnova no responde.
 
 **Cuando entra un pedido con Andreani**
 1. Abrí el pedido: en **«Para despachar con Andreani»** están nombre, mail, teléfono, dirección o sucursal, peso y medidas. Tocá **«Copiar datos para Andreani»** y pegalos en tu cuenta de Andreani.
@@ -271,7 +273,7 @@ La tienda **cotiza** el envío con Zipnova según el código postal del cliente,
 **Si Zipnova falla o tarda más de 6 segundos:** se usa la tabla de respaldo; si esa provincia está vacía, el cliente ve «Envío a coordinar» y puede pagar igual (pagando solo las piezas).
 
 ### Cómo calibrar el factor de envío
-El precio que ve el comprador es: **referencia de Zipnova × factor × (1 + margen %)**, redondeado. Como Zipnova todavía no cotiza con tu cuenta de Andreani, el factor sirve para que el precio quede parecido a lo que **realmente** te cobra Andreani.
+El precio que ve el comprador es: **referencia de Zipnova × factor × (1 + margen %)**, redondeado, y después el **descuento de envío** si pusiste uno. La referencia es Andreani si Zipnova lo devuelve; si no, el transporte más barato. Como Zipnova todavía no cotiza con tu cuenta de Andreani, el factor sirve para que el precio quede parecido a lo que **realmente** te cobra Andreani.
 1. Entrá a **Más → Envíos → Simulador**. Elegí una provincia, localidad y código postal (por ejemplo, Rosario 2000) y una pieza.
 2. Tocá **Cotizar**. Vas a ver lo que devuelve Zipnova por transporte y el **precio de referencia**.
 3. En otra pestaña, cotizá **el mismo paquete** (mismo peso, medidas y destino) en el cotizador de tu cuenta de Andreani. Anotá el precio, por ejemplo $ 11.000.
@@ -281,7 +283,7 @@ El precio que ve el comprador es: **referencia de Zipnova × factor × (1 + marg
 7. Ahora sí poné el **margen de seguridad** (por ejemplo, 10 %) y tocá **«Guardar ajustes de envío»**.
 8. Revisalo de vez en cuando: en cada pedido se ve **lo cobrado** al comprador. Si Andreani te cobra más seguido de lo que cobraste, subí el factor o el margen. Cuando Andreani esté habilitado en tu cuenta de Zipnova, la tienda lo toma sola como transporte de referencia y el factor debería quedar cerca de 1.
 
-> El factor, el margen y la tabla de respaldo **no se ven en la tienda**: solo en el panel.
+> El factor, el margen y la tabla de respaldo **no se ven en la tienda**: solo en el panel. El descuento sí (es el número del cartel).
 
 ---
 

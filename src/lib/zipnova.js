@@ -2,7 +2,7 @@ import "server-only";
 import crypto from "node:crypto";
 import { unstable_cache } from "next/cache";
 import {
-  MODALIDADES, PROVINCIAS, normalizarCp, unidadesZipnova, resumenPaquete, referencias, precioFinal, demoraTexto,
+  MODALIDADES, PROVINCIAS, ORIGEN_DEFECTO, normalizarCp, unidadesZipnova, resumenPaquete, referencias, precioLista, conDescuento, demoraTexto,
 } from "@/lib/envio";
 
 // Cotización de envíos con Zipnova. SOLO COTIZA: el envío real lo hace el dueño con su cuenta de Andreani.
@@ -13,6 +13,17 @@ const CACHE_SEG = 30 * 60;
 
 const VARS = ["ZIPNOVA_KEY", "ZIPNOVA_SECRET", "ZIPNOVA_ACCOUNT_ID", "ZIPNOVA_ORIGIN_ID"];
 export const zipnovaActivo = () => VARS.every((k) => String(process.env[k] || "").trim());
+
+// Desde dónde sale el paquete (por defecto Salta). ZIPNOVA_ORIGIN_ID tiene que ser este depósito en Zipnova.
+export function origenEnvio() {
+  const e = (k) => String(process.env[k] || "").trim();
+  return {
+    localidad: e("ENVIO_ORIGEN_LOCALIDAD") || ORIGEN_DEFECTO.localidad,
+    provincia: e("ENVIO_ORIGEN_PROVINCIA") || ORIGEN_DEFECTO.provincia,
+    cp: normalizarCp(e("ENVIO_ORIGEN_CP")) || ORIGEN_DEFECTO.cp,
+    origin_id: e("ZIPNOVA_ORIGIN_ID"),
+  };
+}
 
 // ---------- Destino ----------
 const limpio = (s, max) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -75,9 +86,9 @@ async function pedirZipnova({ unidades, declarado, destino }) {
   }));
 }
 
-// Cache de 30 min por carrito + destino. Si falla, se TIRA el error (así no se guarda el fallo).
+// Cache de 30 min por carrito + destino + origen (si cambia el depósito, no se reusan cotizaciones viejas). Si falla, se TIRA el error (así no se guarda el fallo).
 function opcionesConCache(args) {
-  const clave = crypto.createHash("sha1").update(JSON.stringify([args.unidades, args.declarado, args.destino])).digest("hex");
+  const clave = crypto.createHash("sha1").update(JSON.stringify([args.unidades, args.declarado, args.destino, origenEnvio()])).digest("hex");
   return unstable_cache(() => pedirZipnova(args), ["zipnova-quote-v1", clave], { revalidate: CACHE_SEG })();
 }
 
@@ -85,7 +96,8 @@ function opcionesConCache(args) {
 // items: [{ id, name, qty }] · products: del catálogo (con peso y medidas) · destino: { provincia, localidad, cp }
 // cfg: ajustes de envío (cfgEnvio) · respaldo: tabla por provincia · subtotal: de las piezas · gratisSobre: monto después del cupón
 // Devuelve { fuente: "zipnova" | "respaldo" | "coordinar", modalidades: { domicilio, sucursal }, paquete, motivo }
-//   modalidades[x] = { precio, ref, carrier, min, max, demora }  (ref y carrier son privados: nunca van al navegador)
+//   modalidades[x] = { precio, precio_lista, ref, carrier, min, max, demora }  (ref y carrier son privados: nunca van al navegador)
+//   precio = lo que paga el comprador (con el descuento del dueño); precio_lista = sin descuento (se muestra tachado)
 export async function cotizarAndreani({ items, products, destino, cfg, respaldo, subtotal, gratisSobre }) {
   const { unidades, faltan } = unidadesZipnova(items, products);
   const paquete = unidades.length ? resumenPaquete(unidades) : null;
@@ -98,30 +110,34 @@ export async function cotizarAndreani({ items, products, destino, cfg, respaldo,
   else {
     try {
       const opciones = await opcionesConCache({ unidades, declarado: Math.round(subtotal), destino });
-      const refs = referencias(opciones, cfg);
+      const refs = referencias(opciones);
       const modalidades = {};
       for (const [mod, r] of Object.entries(refs)) {
-        modalidades[mod] = poner({ precio: precioFinal(r.ref, cfg), ref: r.ref, carrier: r.carrier, min: r.min, max: r.max, demora: demoraTexto(r.min, r.max) });
+        const lista = precioLista(r.ref, cfg);
+        modalidades[mod] = poner({ precio: conDescuento(lista, cfg), precio_lista: lista, ref: r.ref, carrier: r.carrier, min: r.min, max: r.max, demora: demoraTexto(r.min, r.max) });
       }
-      if (Object.keys(modalidades).length) return { fuente: "zipnova", modalidades, paquete, opciones, gratis };
+      if (Object.keys(modalidades).length) return { fuente: "zipnova", modalidades, paquete, opciones, gratis, descuento: cfg.descuento };
       motivo = "Zipnova no devolvió opciones para ese destino";
     } catch (e) {
       motivo = `Zipnova falló: ${String(e?.message || e)}`;
     }
   }
 
-  // Zipnova no sirvió: tabla de respaldo por provincia (precios finales, sin factor ni margen)
+  // Zipnova no sirvió: tabla de respaldo por provincia (precios de lista, sin factor ni margen; el descuento sí se aplica)
   const fila = respaldo?.[destino.provincia] || {};
   const modalidades = {};
   for (const mod of Object.keys(MODALIDADES)) {
     const p = Math.round(Number(fila[mod]));
-    if (p > 0) modalidades[mod] = poner({ precio: p, ref: p, carrier: "Tabla de respaldo", min: null, max: null, demora: "" });
+    if (p > 0) modalidades[mod] = poner({ precio: conDescuento(p, cfg), precio_lista: p, ref: p, carrier: "Tabla de respaldo", min: null, max: null, demora: "" });
   }
-  if (Object.keys(modalidades).length) return { fuente: "respaldo", modalidades, paquete, motivo, gratis };
-  return { fuente: "coordinar", modalidades: {}, paquete, motivo, gratis };
+  if (Object.keys(modalidades).length) return { fuente: "respaldo", modalidades, paquete, motivo, gratis, descuento: cfg.descuento };
+  return { fuente: "coordinar", modalidades: {}, paquete, motivo, gratis, descuento: 0 };
 }
 
-// Lo que ve el navegador: solo precio y demora (nada de referencias ni transportes)
+// Lo que ve el navegador: precio, precio de lista (si hay descuento) y demora (nada de referencias ni transportes)
 export function publicoModalidades(modalidades) {
-  return Object.fromEntries(Object.entries(modalidades).map(([k, m]) => [k, { precio: m.precio, demora: m.demora || "" }]));
+  return Object.fromEntries(Object.entries(modalidades).map(([k, m]) => {
+    const antes = m.precio_lista ?? m.precio_normal;
+    return [k, { precio: m.precio, ...(antes > m.precio ? { antes } : {}), demora: m.demora || "" }];
+  }));
 }

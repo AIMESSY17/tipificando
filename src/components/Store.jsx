@@ -8,7 +8,7 @@ import { Tipeo, TipeoTinta, PieHoja, PieLados } from "./Hoja";
 import { GuiaAbrir } from "./GuiaAbrir";
 import { money, isLight, orderText, vivo } from "@/lib/format";
 import { precioDe, enOferta, primerColorLibre, nombreEnvio, detalleEnvio, costoEnvio, copiaEnvio, normalizarCodigo } from "@/lib/precios";
-import { PROVINCIAS, MODALIDADES, normalizarCp } from "@/lib/envio";
+import { PROVINCIAS, MODALIDADES, normalizarCp, cartelEnvio } from "@/lib/envio";
 import { fotoChica } from "@/lib/fotos";
 import { pedirGiroscopio } from "@/lib/inclinacion";
 import { toque, MOVER, TIEMPO } from "@/lib/toque";
@@ -533,7 +533,7 @@ export default function Store({ products, settings, envios = [], inicial = 0, mo
         <Ficha prod={products[sheet]} settings={settings} flash={flash} vacaciones={vacaciones} con3d={!sin3d} cerrando={cerrando} tiro={tiro} sinEntrada={sinEntrada} onClose={cerrarFicha} onAdd={agregar} />
       )}
       {panel === "carrito" && (
-        <Carrito cart={cart} setCart={setCart} products={products} faltaStock={faltaStock} setFaltaStock={setFaltaStock} vacaciones={vacaciones} onClose={() => setPanel(null)} onPay={() => setPanel("pagar")} />
+        <Carrito cart={cart} setCart={setCart} products={products} descuentoEnvio={settings.envio_descuento} faltaStock={faltaStock} setFaltaStock={setFaltaStock} vacaciones={vacaciones} onClose={() => setPanel(null)} onPay={() => setPanel("pagar")} />
       )}
       {panel === "pagar" && (
         <Pagar cart={cart} settings={settings} envios={envios} vacaciones={vacaciones} pagos={pagos} onBack={() => setPanel("carrito")} onClose={() => setPanel(null)} flash={flash} onSinStock={sinStockAlPagar} />
@@ -560,6 +560,20 @@ async function compartir(prod, flash) {
   } catch {
     flash("No se pudo copiar: " + url);
   }
+}
+
+// «ENVÍO CON 30% OFF · ANDREANI»: etiqueta de envío (tinta sobre crema invertida, línea de corte punteada).
+// El número sale del descuento que pone el dueño en Panel → Envíos; con 0 no se muestra.
+function CartelEnvio({ descuento, className = "" }) {
+  const txt = cartelEnvio(descuento);
+  if (!txt) return null;
+  const pct = `${Math.round(Number(descuento))}% OFF`;
+  return (
+    <p className={"cartel-envio " + className} aria-label={txt}>
+      <svg className="cartel-ico" viewBox="0 0 20 14" aria-hidden><path d="M1.5 2.5h10v8h-10zM11.5 5.5h3.6l3.4 3v2h-7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /><circle cx="5" cy="11.2" r="1.7" fill="var(--tinta)" stroke="currentColor" strokeWidth="1.4" /><circle cx="14.8" cy="11.2" r="1.7" fill="var(--tinta)" stroke="currentColor" strokeWidth="1.4" /></svg>
+      <span aria-hidden>Envío con <b>{pct}</b> · Andreani</span>
+    </p>
+  );
 }
 
 function Ficha({ prod, settings, flash, vacaciones, con3d, cerrando, tiro, sinEntrada, onClose, onAdd }) {
@@ -619,6 +633,7 @@ function Ficha({ prod, settings, flash, vacaciones, con3d, cerrando, tiro, sinEn
             {money(precio)}
             <EtiquetaStock estado={prod.stock_estado} className="en-ficha" />
           </p>
+          <CartelEnvio descuento={settings.envio_descuento} className="en-ficha" />
           {prod.colors?.length > 0 && (
             <>
               <div className="fila-label"><span>COLOR</span><span>{color}</span></div>
@@ -659,7 +674,7 @@ function Ficha({ prod, settings, flash, vacaciones, con3d, cerrando, tiro, sinEn
 }
 
 // ---------- Carrito ----------
-function Carrito({ cart, setCart, products, faltaStock, setFaltaStock, vacaciones, onClose, onPay }) {
+function Carrito({ cart, setCart, products, descuentoEnvio, faltaStock, setFaltaStock, vacaciones, onClose, onPay }) {
   const total = cart.reduce((s, it) => s + it.price * it.qty, 0);
   const [noHayMas, setNoHayMas] = useState(null); // key del ítem que no puede sumar más
   const prodDe = (id) => products.find((p) => p.id === id);
@@ -716,6 +731,7 @@ function Carrito({ cart, setCart, products, faltaStock, setFaltaStock, vacacione
           ))}
         </div>
         <div className="hoja-pie">
+          {cart.length > 0 && <CartelEnvio descuento={descuentoEnvio} className="en-carrito" />}
           <div className="total"><span>Subtotal</span><b>{money(total)}</b></div>
           {vacaciones && <p className="nota">Estamos de vacaciones: las compras vuelven a abrir{vacaciones.vuelta ? ` el ${fechaLarga(vacaciones.vuelta)}` : " pronto"}.</p>}
           {trabado && <p className="nota">Sacá o ajustá las piezas marcadas para seguir.</p>}
@@ -889,8 +905,9 @@ function Pagar({ cart, settings, envios, vacaciones, pagos, onBack, onClose, fla
             <div className="envio-and">
               {envios.length <= 1 && (
                 <div className="envio-head">
-                  <h4>Envío</h4>
+                  <h4>Envío por Andreani</h4>
                   <p>Lo calculamos según tu ubicación</p>
+                  <CartelEnvio descuento={settings.envio_descuento} className="en-pagar" />
                 </div>
               )}
               <label>Provincia
@@ -909,7 +926,7 @@ function Pagar({ cart, settings, envios, vacaciones, pagos, onBack, onClose, fla
                   const op = andr?.modalidades?.[m];
                   const detalle = !andr || andr.pendiente ? "Completá provincia, localidad y código postal"
                     : esperando ? "Calculando tu envío" : andr.coordinar ? "Lo coordinamos después de pagar" : !op ? "No disponible para tu destino" : op.demora || "";
-                  const precio = esperando && andr && !andr.pendiente ? <span className="spin" role="status" aria-label="Calculando" /> : !andr || andr.pendiente || esperando ? "—" : andr.coordinar ? "A coordinar" : !op ? "—" : op.precio > 0 ? money(op.precio) : "Gratis";
+                  const precio = esperando && andr && !andr.pendiente ? <span className="spin" role="status" aria-label="Calculando" /> : !andr || andr.pendiente || esperando ? "—" : andr.coordinar ? "A coordinar" : !op ? "—" : <>{op.antes > op.precio && <s className="precio-antes">{money(op.antes)}</s>} {op.precio > 0 ? money(op.precio) : "Gratis"}</>;
                   return (
                     <label key={m} className={"opcion-envio" + (dest.modalidad === m ? " on" : "")}>
                       <input type="radio" name="modalidad" checked={dest.modalidad === m} onChange={() => setD("modalidad", m)} />
@@ -965,7 +982,7 @@ function Pagar({ cart, settings, envios, vacaciones, pagos, onBack, onClose, fla
           {esAndreani && andr && !andr.pendiente && !andr.coordinar && (
             <div className="envio-linea">
               <span>Envío</span>
-              {esperando ? <span className="spin" role="status" aria-label="Calculando envío" /> : <b>{t.shipping_cost > 0 ? money(t.shipping_cost) : "Gratis"}</b>}
+              {esperando ? <span className="spin" role="status" aria-label="Calculando envío" /> : <b>{andr.modalidades[dest.modalidad]?.antes > t.shipping_cost && <s className="precio-antes">{money(andr.modalidades[dest.modalidad].antes)}</s>} {t.shipping_cost > 0 ? money(t.shipping_cost) : "Gratis"}</b>}
             </div>
           )}
           <div className="total"><span>Total a pagar</span><b>{money(t.total)}</b></div>

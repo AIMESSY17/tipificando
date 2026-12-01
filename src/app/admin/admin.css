@@ -556,3 +556,25 @@
   .mp-cols { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
   .mp-label-arriba { margin-top: 0; }
 }
+
+/* Envíos: Andreani como única opción + descuento de envío (Envios.jsx) */
+.adm-andreani { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 10px; margin: 12px 0 4px; }
+.adm-andreani b { display: block; font-size: 16px; }
+.adm-andreani small { color: var(--gris2); font-size: 13px; }
+.adm-desc-envio .adm-caja > .adm-ayuda:first-child { margin-top: 0; }
+.adm-desc-campo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0 4px; font-weight: 600; font-size: 16px; }
+.adm-desc-input { display: inline-flex; align-items: center; gap: 6px; }
+.adm-desc-input input { width: 84px; padding: 10px 12px; border: 1px solid var(--linea); border-radius: 11px; font: inherit; font-size: 24px; font-weight: 700; text-align: right; background: var(--fondo); color: var(--texto); }
+.adm-desc-input input:focus { outline: 2px solid var(--azul); outline-offset: 1px; }
+.adm-desc-input i { font-style: normal; font-size: 22px; font-weight: 700; }
+.adm-desc-ej { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 10px; margin: 12px 0 4px; padding: 12px; border-radius: 12px; background: var(--fondo); }
+.adm-desc-ej span { font-size: 14px; color: var(--gris2); }
+.adm-desc-ej b { font-size: 20px; white-space: nowrap; }
+.adm-desc-ej b s { margin-right: 4px; font-size: 14px; font-weight: 500; color: var(--gris); }
+.adm-desc-ej small { grid-column: 1 / -1; font-size: 13px; color: var(--gris2); }
+/* vista previa del cartel de la tienda (misma estética: tinta, corte punteado, Courier) */
+.adm-cartel-envio { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 14px; padding: 6px 12px 5px 10px; background: #26201c; color: #f6f0e4;
+  font-family: "Courier Prime", "Courier New", monospace; font-weight: 700; font-size: 12.5px; letter-spacing: 0.05em; text-transform: uppercase;
+  border-radius: 3px 5px 3px 6px / 5px 3px 6px 3px; outline: 1.5px dashed rgba(246, 240, 228, 0.5); outline-offset: -4px; transform: rotate(-0.8deg); }
+.adm-cartel-envio b { padding: 1px 5px 0; border-radius: 2px; background: #f6f0e4; color: #26201c; }
+.adm-desc-ej span em { font-style: normal; white-space: nowrap; }

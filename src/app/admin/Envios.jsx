@@ -1,152 +1,95 @@
 "use client";
-import { useState } from "react";
-import { nombreEnvio, detalleEnvio, costoEnvio } from "@/lib/precios";
+import { useEffect, useState } from "react";
+import { cfgEnvio, conDescuento, cartelEnvio } from "@/lib/envio";
 import EnviosAuto from "./EnviosAuto";
-import { useAdm, useDatos, q, money, Titulo, Esqueleto, Vacio, ErrorCarga, Hoja, Interruptor, Segmento, mensajeError } from "./ui";
+import { useAdm, useDatos, q, money, Titulo, Esqueleto, ErrorCarga, mensajeError } from "./ui";
 
-const TIPOS = [["andreani", "Andreani"], ["retiro", "Retiro"], ["coordinar", "A coordinar"], ["zona", "Costo fijo"]];
-const ICONO = { retiro: "🏠", coordinar: "💬", zona: "📦", andreani: "🚚" };
-
+// Andreani es la ÚNICA forma de envío de la tienda (a domicilio o a sucursal). Acá el dueño pone el descuento
+// que se aplica sobre la cotización y, más abajo, ajusta cómo se cotiza (EnviosAuto).
 export default function Envios() {
-  const { db, toast, refrescarTienda } = useAdm();
-  const datos = useDatos(() => q(db.from("shipping_options").select("*").order("sort")), [db]);
-  const [edit, setEdit] = useState(null);
-  const list = datos.data;
-  const activas = (list || []).filter((e) => e.active).length;
-
-  const guardarCambio = async (patch, id, msg) => {
-    const { error } = await db.from("shipping_options").update(patch).eq("id", id);
-    if (error) return toast(mensajeError(error));
-    refrescarTienda();
-    if (msg) toast(msg);
-    datos.recargar();
-  };
-  const mover = async (i, d) => {
-    const j = i + d;
-    if (j < 0 || j >= list.length) return;
-    const nl = [...list];
-    [nl[i], nl[j]] = [nl[j], nl[i]];
-    await Promise.all(nl.map((e, k) => (e.sort !== k ? db.from("shipping_options").update({ sort: k }).eq("id", e.id) : null)));
-    refrescarTienda();
-    datos.recargar();
-  };
-  const nuevo = () => setEdit({ kind: "zona", name: "", price: "", address: "", hours: "", active: true, sort: list?.length || 0 });
-
   return (
     <>
-      <Titulo accion={<button className="adm-btn negro" onClick={nuevo}>+ Nueva</button>}>Envíos</Titulo>
-      <p className="adm-ayuda">Las opciones que el cliente elige al pagar. El costo se suma solo al total y a Mercado Pago.</p>
-      {datos.error && !list ? (
-        <ErrorCarga error={datos.error} reintentar={datos.recargar} />
-      ) : !list ? (
-        <Esqueleto filas={3} />
-      ) : !list.length ? (
-        <Vacio icono="📦" titulo="No hay opciones de entrega" texto="Mientras tanto, la tienda ofrece «Envío a coordinar». Sumá retiro en el taller o un costo fijo por zona."
-          accion={<button className="adm-btn negro" onClick={nuevo}>Agregar una opción</button>} />
-      ) : (
-        <>
-          {activas === 0 && <div className="adm-alerta">Todas las opciones están apagadas: la tienda va a ofrecer «Envío a coordinar».</div>}
-          <div className="adm-lista">
-            {list.map((e, i) => (
-              <div className={"adm-fila envio" + (e.active ? "" : " apagada")} key={e.id}>
-                <span className="adm-ic-envio" aria-hidden>{ICONO[e.kind]}</span>
-                <button className="adm-fila-txt" onClick={() => setEdit(e)}>
-                  <b>{nombreEnvio(e)}</b>
-                  <small>{e.kind === "zona" ? money(costoEnvio(e)) : e.kind === "andreani" ? "Se cotiza solo con el código postal" : detalleEnvio(e)}</small>
-                </button>
-                <div className="adm-fila-acc">
-                  <span className="adm-flechas">
-                    <button onClick={() => mover(i, -1)} aria-label="Subir" disabled={i === 0}>↑</button>
-                    <button onClick={() => mover(i, 1)} aria-label="Bajar" disabled={i === list.length - 1}>↓</button>
-                  </span>
-                  <Interruptor checked={e.active} onChange={(v) => guardarCambio({ active: v }, e.id, v ? "Opción activada" : "Opción apagada")} label={e.active ? "Activa" : "Apagada"} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
+      <Titulo>Envíos</Titulo>
+      <p className="adm-ayuda">La tienda envía solo por <b>Andreani</b>, a domicilio o a sucursal. El costo se calcula con el código postal del cliente y se suma solo al total y a Mercado Pago. El envío real lo despachás vos con tu cuenta de Andreani.</p>
+      <div className="adm-caja adm-andreani">
+        <span className="adm-ic-envio" aria-hidden>🚚</span>
+        <div>
+          <b>Envío por Andreani</b>
+          <small>Única opción en la tienda · a domicilio o a sucursal</small>
+        </div>
+      </div>
+      <DescuentoEnvio />
       <EnviosAuto />
-      {edit && <EditorEnvio e={edit} onCerrar={() => setEdit(null)} onGuardado={() => { setEdit(null); datos.recargar(); }} />}
     </>
   );
 }
 
-function EditorEnvio({ e: e0, onCerrar, onGuardado }) {
-  const { db, toast, confirmar, refrescarTienda } = useAdm();
-  const [e, setE] = useState({ ...e0, price: e0.price || "" });
-  const [err, setErr] = useState("");
-  const set = (k, v) => setE((x) => ({ ...x, [k]: v }));
+const EJEMPLO = 10000; // cotización de ejemplo para la vista previa
+
+function DescuentoEnvio() {
+  const { db, toast, refrescarTienda } = useAdm();
+  const datos = useDatos(async () => {
+    const rows = await q(db.from("settings").select("*").eq("key", "envio_cfg"));
+    return cfgEnvio(rows?.[0]?.value);
+  }, [db]);
+  const [valor, setValor] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (datos.data) setValor(String(datos.data.descuento));
+  }, [datos.data]);
+
+  if (datos.error && !datos.data) return <ErrorCarga error={datos.error} reintentar={datos.recargar} />;
+  if (valor === null) return <Esqueleto filas={1} alto={120} />;
+
+  const pct = cfgEnvio({ descuento: valor }).descuento;
+  const fuera = valor !== "" && Number(valor) > 90;
+  const sucio = pct !== datos.data.descuento;
+  // ejemplo en vivo con el redondeo que ya tiene guardado
+  const cfg = { ...datos.data, descuento: pct };
+  const final = conDescuento(EJEMPLO, cfg);
+  const cartel = cartelEnvio(pct);
 
   const guardar = async () => {
-    setErr("");
-    if (e.kind === "zona" && !e.name.trim()) return setErr("Poné el nombre de la zona (ej: CABA).");
-    if (e.kind === "zona" && !(parseInt(e.price, 10) > 0)) return setErr("Poné el costo del envío.");
-    const row = {
-      kind: e.kind,
-      name: e.name.trim() || (e.kind === "retiro" ? "Retiro en el taller" : e.kind === "coordinar" ? "Envío a coordinar" : e.kind === "andreani" ? "Envío por Andreani" : ""),
-      price: e.kind === "zona" ? parseInt(e.price, 10) : 0,
-      address: e.kind === "retiro" ? e.address.trim() : "",
-      hours: e.kind === "retiro" ? e.hours.trim() : "",
-      active: e.active, sort: e.sort ?? 0,
-    };
-    const { error } = e.id ? await db.from("shipping_options").update(row).eq("id", e.id) : await db.from("shipping_options").insert(row);
-    if (error) return setErr(mensajeError(error));
+    setBusy(true);
+    // se lee lo último guardado para no pisar el factor, el margen ni el resto de los ajustes
+    const { data: fila, error: e1 } = await db.from("settings").select("value").eq("key", "envio_cfg").maybeSingle();
+    const { error } = e1 ? { error: e1 } : await db.from("settings").upsert({ key: "envio_cfg", value: cfgEnvio({ ...(fila?.value || {}), descuento: pct }) });
+    setBusy(false);
+    if (error) return toast(mensajeError(error));
     await refrescarTienda();
-    toast("Guardado ✓");
-    onGuardado();
-  };
-  const borrar = async () => {
-    if (!(await confirmar({ titulo: `¿Borrar «${nombreEnvio(e)}»?`, texto: "Deja de aparecer en la tienda. Los pedidos que ya la eligieron no cambian." }))) return;
-    const { error } = await db.from("shipping_options").delete().eq("id", e.id);
-    if (error) return setErr(mensajeError(error));
-    await refrescarTienda();
-    toast("Opción borrada");
-    onGuardado();
+    toast(pct > 0 ? `Descuento de envío: ${pct}% ✓` : "Descuento de envío apagado ✓");
+    datos.recargar();
   };
 
   return (
-    <Hoja titulo={e.id ? "Editar opción" : "Nueva opción de entrega"} onCerrar={onCerrar} cancelar="Cancelar"
-      accion={<button className="azul" onClick={guardar}>Guardar</button>}>
-      <p className="adm-label">Tipo</p>
-      <Segmento valor={e.kind} onChange={(v) => set("kind", v)} opciones={TIPOS} />
-      <div className="adm-grupo campos">
-        {e.kind === "zona" && (
-          <>
-            <label>Zona<input value={e.name} onChange={(x) => set("name", x.target.value)} placeholder="ej: CABA, GBA norte, Interior" /></label>
-            <label>Costo del envío<input inputMode="numeric" value={e.price} onChange={(x) => set("price", x.target.value.replace(/\D/g, ""))} placeholder="$" /></label>
-          </>
+    <section className="adm-desc-envio" aria-labelledby="desc-envio-tit">
+      <p className="adm-label" id="desc-envio-tit">Descuento de envío Andreani (%)</p>
+      <div className="adm-caja">
+        <p className="adm-ayuda">Se descuenta de la cotización de Andreani que ve el cliente. En la tienda aparece el cartel con el número que pongas; con 0 no hay descuento ni cartel.</p>
+        <label className="adm-desc-campo">
+          <span>Descuento</span>
+          <span className="adm-desc-input">
+            <input inputMode="numeric" value={valor} placeholder="0" maxLength={2} aria-describedby="desc-envio-ej"
+              onChange={(e) => setValor(e.target.value.replace(/\D/g, "").slice(0, 2))} />
+            <i aria-hidden>%</i>
+          </span>
+        </label>
+        {fuera && <p className="adm-err">El máximo es 90%.</p>}
+        <div className="adm-desc-ej" id="desc-envio-ej" aria-live="polite">
+          <span>Ejemplo: cotización <em>{money(EJEMPLO)}</em></span>
+          <b>{pct > 0 && <s>{money(EJEMPLO)}</s>} {money(final)}</b>
+          <small>{pct > 0 ? `El cliente paga ${money(final)} (ahorra ${money(EJEMPLO - final)}).` : "Sin descuento: el cliente paga la cotización completa."}</small>
+        </div>
+        <p className="adm-label">Así se ve en la tienda</p>
+        {cartel ? (
+          <p className="adm-cartel-envio" aria-label={cartel}>🚚 Envío con <b>{pct}% OFF</b> · Andreani</p>
+        ) : (
+          <p className="adm-ayuda">Con 0% no se muestra ningún cartel.</p>
         )}
-        {e.kind === "retiro" && (
-          <>
-            <label>Nombre<input value={e.name} onChange={(x) => set("name", x.target.value)} placeholder="Retiro en el taller" /></label>
-            <label>Dirección <small>(se muestra al elegirla)</small><input value={e.address} onChange={(x) => set("address", x.target.value)} placeholder="ej: Villa Crespo, CABA (te pasamos la dirección exacta)" /></label>
-            <label>Horario<input value={e.hours} onChange={(x) => set("hours", x.target.value)} placeholder="ej: Lunes a viernes de 10 a 18 h" /></label>
-          </>
-        )}
-        {e.kind === "andreani" && (
-          <>
-            <label>Nombre<input value={e.name} onChange={(x) => set("name", x.target.value)} placeholder="Envío por Andreani" /></label>
-            <p className="adm-ayuda">El costo se calcula solo según el código postal del cliente (más abajo, en «Cotización automática», ajustás cómo). El envío real lo despachás vos con tu cuenta de Andreani.</p>
-          </>
-        )}
-        {e.kind === "coordinar" && (
-          <>
-            <label>Nombre<input value={e.name} onChange={(x) => set("name", x.target.value)} placeholder="Envío a coordinar" /></label>
-            <p className="adm-ayuda">El cliente paga solo las piezas; el envío lo arreglan por mensaje.</p>
-          </>
-        )}
+        <button className="adm-btn negro" onClick={guardar} disabled={busy || !sucio || fuera}>
+          {busy ? "Guardando…" : sucio ? "Guardar descuento" : "Descuento guardado"}
+        </button>
       </div>
-      <div className="adm-grupo">
-        <label className="adm-check"><span>Se ofrece en la tienda</span><Interruptor checked={e.active} onChange={(v) => set("active", v)} label="Activa" /></label>
-      </div>
-      <p className="adm-label">Así se ve al pagar</p>
-      <div className="adm-caja adm-ejemplo-envio">
-        <b>{nombreEnvio({ ...e, price: parseInt(e.price, 10) || 0 })}</b>
-        <small>{detalleEnvio({ ...e, price: parseInt(e.price, 10) || 0 })}</small>
-      </div>
-      {err && <p className="adm-err" role="alert">{err}</p>}
-      {e.id && <button className="adm-btn rojo" onClick={borrar}>Borrar opción</button>}
-    </Hoja>
+    </section>
   );
 }

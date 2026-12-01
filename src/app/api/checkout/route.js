@@ -92,6 +92,8 @@ export async function POST(req) {
       ref_precio: a.seleccionada?.ref ?? null,
       cobrado: c.shipping_cost,
       gratis: Boolean(a.gratis),
+      descuento: a.seleccionada ? a.descuento || 0 : 0,
+      precio_lista: a.seleccionada?.precio_lista ?? null,
       demora: a.seleccionada?.demora || "",
     };
   } else if (c.envio?.kind === "zona" && !email) {

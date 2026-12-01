@@ -557,6 +557,7 @@ input, textarea, select { -webkit-user-select: text; user-select: text; -webkit-
 .envio-linea b { font-family: var(--f-mono); font-size: 18px; }
 .dos-col { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
 .dos-col > label { min-width: 0; }
+.dos-col input { min-width: 0; width: 100%; }
 .cupon { margin-bottom: 14px; }
 .cupon > .link { margin: 0; }
 .cupon-fila { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
@@ -638,3 +639,20 @@ input, textarea, select { -webkit-user-select: text; user-select: text; -webkit-
 .aviso-stock { margin: 12px 0 4px; padding: 12px 14px; border-radius: 14px; background: rgba(161, 42, 31, 0.08); color: #7a2418; font-size: 14.5px; line-height: 1.45; }
 .ficha-cuerpo .btn-oscuro:disabled { cursor: not-allowed; }
 .ficha-cuerpo .btn-oscuro.sin-stock:disabled { opacity: 1; background: #B3261E; color: #FFF4E6; }
+
+/* Envío: «ENVÍO CON 30% OFF · ANDREANI» como etiqueta de envío (Store.jsx, CartelEnvio). Tinta con línea de corte punteada
+   y el porcentaje en crema, para que no se confunda con los sellos de stock (ámbar / rojo). Contraste crema/tinta ≈ 14:1. */
+.cartel-envio { position: relative; display: inline-flex; align-items: center; gap: 8px; width: max-content; max-width: 100%; min-height: 30px; margin: 0; padding: 6px 12px 5px 10px;
+  font-family: var(--f-display); font-weight: 700; font-size: 12.5px; letter-spacing: 0.05em; line-height: 1.15; text-transform: uppercase;
+  background: var(--tinta); color: var(--crema); border-radius: 3px 5px 3px 6px / 5px 3px 6px 3px;
+  outline: 1.5px dashed rgba(246, 240, 228, 0.5); outline-offset: -4px; box-shadow: 0 2px 6px rgba(30, 15, 5, 0.28);
+  transform: rotate(-0.8deg); transform-origin: 50% 60%; animation: cartel-cae 260ms cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.cartel-envio b { padding: 1px 5px 0; border-radius: 2px; background: var(--crema); color: var(--tinta); font-weight: 700; }
+.cartel-ico { flex: none; width: 20px; height: 14px; }
+.cartel-envio.en-ficha { margin: -2px 0 14px 2px; }
+.cartel-envio.en-carrito { justify-self: start; margin: 0 0 2px 2px; }
+.cartel-envio.en-pagar { margin: 10px 0 2px 2px; color: var(--crema); font-size: 12.5px; }
+@keyframes cartel-cae { 0% { opacity: 0; transform: scale(1.12) rotate(-2.4deg); } 55% { opacity: 1; transform: scale(0.97) rotate(-0.4deg); } 100% { opacity: 1; transform: rotate(-0.8deg); } }
+@media (prefers-reduced-motion: reduce) { .cartel-envio { animation: none; } }
+.opcion-envio em .precio-antes { margin-right: 2px; font-size: 12px; }
+.envio-linea .precio-antes { margin-right: 4px; font-size: 14px; font-weight: 500; }

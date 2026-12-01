@@ -11,8 +11,11 @@ export const MODALIDADES = { domicilio: "A domicilio", sucursal: "A sucursal And
 // service_type.code de Zipnova → nuestra modalidad
 export const SERVICIO = { standard_delivery: "domicilio", pickup_point: "sucursal" };
 
+// Andreani es la ÚNICA forma de envío que ve el comprador. De lo que cotiza Zipnova se toma Andreani; si Zipnova
+// todavía no lo devuelve para ese destino, el más barato sirve de REFERENCIA (calibrada con el factor) para el
+// precio de Andreani. El comprador nunca ve otro transporte.
 export const CFG_DEFECTO = {
-  referencia: "andreani", // "andreani" = Andreani si está disponible, si no el más barato | "barato" = siempre el más barato
+  descuento: 0,           // % OFF sobre la cotización de Andreani (público: se muestra en el cartel de la tienda)
   factor: 1,              // multiplica el precio de referencia (para igualar el cotizador de Andreani)
   margen: 10,             // margen de seguridad, en %
   redondeo: 100,          // se redondea a la centena (0 = sin redondeo)
@@ -26,7 +29,7 @@ const num = (v, d) => (Number.isFinite(Number(v)) && v !== "" && v !== null ? Nu
 export function cfgEnvio(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
   return {
-    referencia: r.referencia === "barato" ? "barato" : "andreani",
+    descuento: Math.min(90, Math.max(0, Math.round(num(String(r.descuento ?? "").replace(",", "."), CFG_DEFECTO.descuento)))),
     factor: Math.min(10, Math.max(0.1, num(r.factor, CFG_DEFECTO.factor))),
     margen: Math.min(200, Math.max(0, num(r.margen, CFG_DEFECTO.margen))),
     redondeo: Math.max(0, Math.round(num(r.redondeo, CFG_DEFECTO.redondeo))),
@@ -65,18 +68,17 @@ export function resumenPaquete(unidades) {
 }
 
 // ---- Elegir el precio de referencia y calcular el que ve el comprador ----
-const esAndreani = (o) => /andreani/i.test(o?.carrier?.name || "");
+export const esAndreani = (o) => /andreani/i.test(o?.carrier?.name || "");
 const precioDeOpcion = (o) => Number(o?.amounts?.price_incl_tax);
 
-// opciones = all_results de Zipnova. Devuelve { domicilio: {...}, sucursal: {...} } (solo las que existen)
-export function referencias(opciones, cfg) {
+// opciones = all_results de Zipnova. Devuelve { domicilio: {...}, sucursal: {...} } (solo las que existen).
+export function referencias(opciones) {
   const out = {};
   for (const mod of Object.keys(MODALIDADES)) {
     const validas = (opciones || []).filter((o) => o?.selectable !== false && SERVICIO[o?.service_type?.code] === mod && precioDeOpcion(o) > 0);
     if (!validas.length) continue;
-    const barato = (a) => a.reduce((m, o) => (precioDeOpcion(o) < precioDeOpcion(m) ? o : m));
     const andr = validas.filter(esAndreani);
-    const ref = cfg.referencia === "andreani" && andr.length ? barato(andr) : barato(validas);
+    const ref = (andr.length ? andr : validas).reduce((m, o) => (precioDeOpcion(o) < precioDeOpcion(m) ? o : m));
     out[mod] = {
       carrier: ref.carrier?.name || "",
       ref: Math.round(precioDeOpcion(ref)),
@@ -91,8 +93,19 @@ export function redondear(x, paso) {
   return paso > 0 ? Math.round(x / paso) * paso : Math.round(x);
 }
 
-// Precio = referencia × factor × (1 + margen%) → redondeado
-export const precioFinal = (ref, cfg) => redondear(ref * cfg.factor * (1 + cfg.margen / 100), cfg.redondeo);
+// Precio de lista = referencia × factor × (1 + margen%) → redondeado
+export const precioLista = (ref, cfg) => redondear(ref * cfg.factor * (1 + cfg.margen / 100), cfg.redondeo);
+// Descuento del dueño (% OFF) sobre un precio ya armado → redondeado
+export const conDescuento = (precio, cfg) => (cfg.descuento > 0 ? redondear(precio * (1 - cfg.descuento / 100), cfg.redondeo) : precio);
+// Precio que paga el comprador = lista con el descuento aplicado
+export const precioFinal = (ref, cfg) => conDescuento(precioLista(ref, cfg), cfg);
+// Cartel de la tienda (null si no hay descuento)
+export const cartelEnvio = (descuento) => (Number(descuento) > 0 ? `Envío con ${Math.round(Number(descuento))}% OFF · Andreani` : null);
+
+// Origen de la cotización (depósito desde donde sale el paquete). Por defecto Salta; se cambia con
+// ENVIO_ORIGEN_LOCALIDAD / ENVIO_ORIGEN_PROVINCIA / ENVIO_ORIGEN_CP. En Zipnova manda ZIPNOVA_ORIGIN_ID,
+// que tiene que ser ese mismo depósito cargado en la cuenta.
+export const ORIGEN_DEFECTO = { localidad: "Salta", provincia: "Salta", cp: "4400" };
 
 export function demoraTexto(min, max) {
   if (!(max > 0) && !(min > 0)) return "";

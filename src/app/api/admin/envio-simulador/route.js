@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCatalog, requireAdmin, esSoporte } from "@/lib/server";
-import { cfgEnvio, referencias, precioFinal, SERVICIO, MODALIDADES, unidadesZipnova, resumenPaquete } from "@/lib/envio";
-import { cotizarAndreani, destinoParaCotizar, zipnovaActivo } from "@/lib/zipnova";
+import { cfgEnvio, esAndreani, referencias, precioFinal, precioLista, SERVICIO, MODALIDADES, unidadesZipnova, resumenPaquete } from "@/lib/envio";
+import { cotizarAndreani, destinoParaCotizar, zipnovaActivo, origenEnvio } from "@/lib/zipnova";
 
 // Simulador del panel (Envíos): muestra lo que devuelve Zipnova por transporte, el precio de referencia
 // y el precio final que vería el comprador. Solo admins. Usa los ajustes SIN guardar que mande el panel.
@@ -17,7 +17,8 @@ export async function POST(req) {
   if (!zipnovaActivo()) return err(esSoporte(yo) ? "Faltan las variables ZIPNOVA_* en Vercel (o en .env.local)." : "La cotización automática de envíos no está activada. Avisale a quien te hizo la tienda.");
 
   const { products, settings } = await getCatalog();
-  const cfg = cfgEnvio(body.cfg || settings.envio_cfg);
+  // el descuento siempre es el guardado (se edita aparte); el resto puede venir sin guardar desde el panel
+  const cfg = cfgEnvio({ ...(body.cfg || settings.envio_cfg), descuento: cfgEnvio(settings.envio_cfg).descuento });
   const pedidas = (Array.isArray(body.items) ? body.items : []).slice(0, 20)
     .map((it) => ({ id: it.id, qty: Math.max(1, Math.min(20, parseInt(it.qty, 10) || 1)) }));
   const items = pedidas.map((it) => {
@@ -34,7 +35,8 @@ export async function POST(req) {
   const r = await cotizarAndreani({ items, products, destino, cfg: { ...cfg, gratis_desde: 0 }, respaldo: {}, subtotal, gratisSobre: 0 });
   if (r.fuente !== "zipnova") return err(r.motivo || "Zipnova no devolvió opciones para ese destino.", 502);
 
-  const refs = referencias(r.opciones, cfg);
+  const refs = referencias(r.opciones);
+  // el panel ve todos los transportes (para calibrar); el comprador solo ve «Andreani»
   const transportes = r.opciones
     .filter((o) => SERVICIO[o.service_type?.code])
     .map((o) => ({
@@ -43,8 +45,10 @@ export async function POST(req) {
       precio: Math.round(Number(o.amounts?.price_incl_tax) || 0),
       min: o.delivery_time?.min ?? null, max: o.delivery_time?.max ?? null,
       seleccionable: o.selectable !== false,
+      andreani: esAndreani(o),
     }))
     .sort((a, b) => a.precio - b.precio);
-  const final = Object.fromEntries(Object.entries(refs).map(([m, x]) => [m, { ...x, label: MODALIDADES[m], final: precioFinal(x.ref, cfg) }]));
-  return NextResponse.json({ transportes, referencias: final, paquete: resumenPaquete(unidadesZipnova(items, products).unidades), subtotal });
+  const final = Object.fromEntries(Object.entries(refs).map(([m, x]) => [m, { ...x, label: MODALIDADES[m], lista: precioLista(x.ref, cfg), final: precioFinal(x.ref, cfg), descuento: cfg.descuento }]));
+  const o = origenEnvio();
+  return NextResponse.json({ transportes, origen: `${o.localidad}, ${o.provincia} (CP ${o.cp})`, referencias: final, paquete: resumenPaquete(unidadesZipnova(items, products).unidades), subtotal });
 }
