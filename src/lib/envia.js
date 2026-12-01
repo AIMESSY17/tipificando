@@ -75,7 +75,9 @@ async function pedir(url, { cuerpo, timeout, conToken = true } = {}) {
     texto = await r.text();
   } catch (e) {
     const tarde = e?.name === "TimeoutError" || e?.name === "AbortError";
-    throw new EnviaError(tarde ? "Envía tardó demasiado en responder" : "No se pudo conectar con Envía", { incierto: true });
+    // la causa real (DNS, TLS, token con caracteres inválidos en el header…) sin mostrar el token
+    const causa = String(e?.cause?.code || e?.cause?.message || e?.message || "").replace(env("ENVIA_TOKEN"), "***").slice(0, 160);
+    throw new EnviaError(tarde ? "Envía tardó demasiado en responder" : `No se pudo conectar con Envía${causa ? ` (${causa})` : ""}`, { incierto: true });
   }
   let j = null;
   try { j = JSON.parse(texto); } catch {}
