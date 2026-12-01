@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb, requireAdmin, sitio, esSoporte } from "@/lib/server";
 import { mailsActivos, enviarMail } from "@/lib/pagos";
 import { ambienteEnvia, enviaActivo } from "@/lib/envia";
+import { cfgEnvio } from "@/lib/envio";
 import { credencialesMP, consultarCuenta, faltaParaCobrar, modoPruebaDe, textoCuenta, MODO_KEY } from "@/lib/credenciales";
 
 // "Estado de la tienda" para Ajustes. Solo admins. NUNCA devuelve claves (ni cifradas, ni partes).
@@ -101,13 +102,19 @@ function sitioOk(req, sop) {
   return item(true, T, `${s} (ahí vuelve el cliente después de pagar y llegan los avisos de pago).`);
 }
 
-function envios(sop) {
+async function envios(sop) {
   const T = "Envíos (Envía)";
   if (!enviaActivo()) return { ...item(null, T, sop ? "Falta ENVIA_TOKEN: el envío sale de la tabla de respaldo o «a coordinar» y no se crean etiquetas." : "No está activado (opcional): el envío sale de la tabla de respaldo o «a coordinar»."), opcional: true };
   const sinWebhook = !String(process.env.ENVIA_WEBHOOK_TOKEN || "").trim();
   const aviso = sinWebhook ? (sop ? " Falta ENVIA_WEBHOOK_TOKEN: el seguimiento no actualiza los pedidos." : ` El seguimiento todavía no actualiza los pedidos. ${AVISAR}`) : "";
   if (ambienteEnvia() === "sandbox") return { ...item(null, T, (sop ? "En modo prueba (sandbox): las etiquetas no son reales. Para producción: ENVIA_AMBIENTE=produccion con un token de producción." : `En modo prueba: las etiquetas no son reales. ${AVISAR}`) + aviso), opcional: true };
-  return item(true, T, `Conectado: el envío se cotiza solo y las etiquetas se crean al pagarse el pedido.${aviso}`);
+  // lo que dice de las etiquetas sale del interruptor del panel (sin base no se afirma nada)
+  const db = adminDb();
+  const { data } = db ? await db.from("settings").select("value").eq("key", "envio_cfg").maybeSingle() : { data: null };
+  const etiquetas = !db ? "" : cfgEnvio(data?.value).auto
+    ? " Las etiquetas se crean solas al pagarse el pedido."
+    : " Las etiquetas no se crean solas: se generan a mano desde cada pedido.";
+  return item(true, T, `Conectado: el envío se cotiza solo.${etiquetas}${aviso}`);
 }
 
 async function ultimoAviso() {
@@ -123,14 +130,14 @@ export async function GET(req) {
   const cred = await credencialesMP({ fresco: true });
   const modo = modoPruebaDe({ [MODO_KEY]: cred.info.modoPanel });
   const sop = esSoporte(yo);
-  const [db, mp, aviso, falta] = await Promise.all([supabase(sop), mercadoPago(cred, modo.activo, sop), ultimoAviso(), faltaParaCobrar()]);
+  const [db, mp, aviso, falta, env] = await Promise.all([supabase(sop), mercadoPago(cred, modo.activo, sop), ultimoAviso(), faltaParaCobrar(), envios(sop)]);
   const checks = [
     db,
     mp,
     webhook(cred, sop),
     claveServidor(cred, sop),
     sitioOk(req, sop),
-    envios(sop),
+    env,
     mailsActivos()
       ? item(true, "Mail al dueño", `Cuando entra un pago, llega un mail a ${process.env.MAIL_DUENO}.`)
       : { ...item(null, "Mail al dueño", sop ? "Desactivado (opcional). Con RESEND_API_KEY y MAIL_DUENO llega un mail con cada pago. El aviso en el panel funciona igual." : "Desactivado (opcional). Si quisieras recibir un mail con cada pago, pedíselo a quien te hizo la tienda. El aviso en el panel funciona igual."), opcional: true },
