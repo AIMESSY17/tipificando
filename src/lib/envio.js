@@ -68,7 +68,7 @@ export const CFG_DEFECTO = {
   gratis_desde: 0,        // envío gratis desde este monto (0 = no hay)
   modo: "",               // "" = lo que diga ENVIO_MODO | andreani | mas_barato | lista
   carriers: [],           // correos elegidos cuando modo = lista
-  auto: true,             // crear la etiqueta sola cuando Mercado Pago aprueba el pago
+  auto: false,            // crear la etiqueta sola cuando Mercado Pago aprueba el pago (apagado: Envía solo cotiza)
   cartel: CARTEL_DEFECTO, // cartel de la tienda ("" = sin cartel)
   origen: {},             // remitente y depósito (privado); lo vacío sale de ENVIO_ORIGEN_*
 };
@@ -88,7 +88,7 @@ export function cfgEnvio(raw) {
     gratis_desde: Math.max(0, Math.round(num(r.gratis_desde, CFG_DEFECTO.gratis_desde))),
     modo: MODOS[r.modo] ? r.modo : "",
     carriers: listaCorreos(r.carriers),
-    auto: r.auto !== false,
+    auto: r.auto === true,
     cartel: typeof r.cartel === "string" ? r.cartel.slice(0, 60) : CFG_DEFECTO.cartel,
     origen: Object.fromEntries(Object.entries(CAMPOS_ORIGEN)
       .map(([k, max]) => [k, String(r.origen?.[k] ?? "").slice(0, max)])
