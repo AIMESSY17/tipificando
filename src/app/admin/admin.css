@@ -375,7 +375,7 @@
   @page { margin: 16mm; }
 }
 
-/* ---------- Envíos: cotización automática (Andreani vía Zipnova) ---------- */
+/* ---------- Envíos: cotización automática (Envía) ---------- */
 .adm-detalles { background: #fff; border-radius: 14px; padding: 12px 14px; margin: 10px 0 14px; }
 .adm-detalles > summary { cursor: pointer; font-weight: 600; font-size: 15px; }
 .adm-detalles > summary small { color: var(--gris); font-weight: 400; }
@@ -385,7 +385,13 @@
 .adm-respaldo input, .adm-sim-linea input { font: inherit; font-size: 15px; padding: 8px 10px; border-radius: 9px; border: 0; background: var(--fondo); color: var(--texto); width: 100%; min-width: 0; }
 .adm-sim-linea { display: grid; grid-template-columns: 1fr 64px auto; gap: 8px; align-items: center; }
 .adm-sim-linea select { min-width: 0; }
+.adm-sim-fuente { border-radius: 14px; padding: 11px 14px; margin: 8px 0; font-size: 14px; font-weight: 600; display: grid; gap: 3px; }
+.adm-sim-fuente span { font-weight: 400; font-size: 13px; overflow-wrap: anywhere; }
+.adm-sim-fuente.es-envia { background: #dcf5e3; color: #1b7a36; }
+.adm-sim-fuente.es-tabla { background: #fff4d6; color: #5c3d00; }
+.adm-sim-antes { font-size: 13px; font-weight: 500; color: var(--gris); }
 /* Pedido: datos para despachar */
+a.adm-btn { text-align: center; text-decoration: none; }
 .adm-despacho { display: grid; gap: 6px; }
 .adm-despacho .adm-btn { margin-top: 6px; }
 .adm-despacho-fila { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
@@ -576,5 +582,4 @@
 .adm-cartel-envio { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 14px; padding: 6px 12px 5px 10px; background: #26201c; color: #f6f0e4;
   font-family: "Courier Prime", "Courier New", monospace; font-weight: 700; font-size: 12.5px; letter-spacing: 0.05em; text-transform: uppercase;
   border-radius: 3px 5px 3px 6px / 5px 3px 6px 3px; outline: 1.5px dashed rgba(246, 240, 228, 0.5); outline-offset: -4px; transform: rotate(-0.8deg); }
-.adm-cartel-envio b { padding: 1px 5px 0; border-radius: 2px; background: #f6f0e4; color: #26201c; }
 .adm-desc-ej span em { font-style: normal; white-space: nowrap; }

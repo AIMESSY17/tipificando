@@ -15,7 +15,7 @@ export const seedSettings = {
   negocio_direccion: "",
   vacaciones: { activo: false, vuelta: "", mensaje: "" },
   // Privados: no se mandan al navegador (ver page.jsx) ni los lee el público (ver schema.sql)
-  envio_cfg: { descuento: 0, factor: 1, margen: 10, redondeo: 100, gratis_desde: 0 },
+  envio_cfg: { descuento: 0, factor: 1, margen: 10, redondeo: 100, gratis_desde: 0 }, // el resto toma los valores por defecto (lib/envio.js)
   envio_respaldo: {},
 };
 

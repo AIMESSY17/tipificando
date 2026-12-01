@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { adminDb, cotizar, huellaIp, liberarReservas, refrescarCatalogo, sitio, getCatalog } from "@/lib/server";
 import { llamarMP, modoPrueba, pagosActivos } from "@/lib/credenciales";
 import { MINUTOS_RESERVA, copiaEnvio, itemsParaMP } from "@/lib/precios";
-import { MODALIDADES } from "@/lib/envio";
-import { validarEntrega } from "@/lib/zipnova";
+import { MODALIDADES, nombreCorreo } from "@/lib/envio";
+import { validarEntrega, confirmarSucursal } from "@/lib/envia";
 import { mensajeSinStock } from "@/lib/stock";
 
 // Crea el pedido y la preferencia de Mercado Pago (Checkout Pro).
@@ -52,8 +52,8 @@ export async function POST(req) {
   if (!name) return err("Falta tu nombre", 400);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return err("Ese mail no parece válido. Revisalo.", 400);
 
-  // Envío por Andreani: hace falta el destino completo y el mail para avisarte cuando salga
-  const entrega = body.destino ? validarEntrega(body.destino) : null;
+  // Envío: hace falta el destino completo, un teléfono para el correo y el mail para avisarte cuando salga
+  const entrega = body.destino ? validarEntrega(body.destino, contact) : null;
 
   // Antes de reservar, las reservas vencidas vuelven al stock (también corre sola en la base y con el cron)
   await liberarReservas(db);
@@ -68,16 +68,19 @@ export async function POST(req) {
     if (!email) return err("Dejanos tu mail para avisarte cuando salga tu envío.", 400);
     if (entrega?.error) return err(entrega.error, 400);
     const a = c.auto;
-    const dest = entrega.destino;
     if (!a || a.pendiente) return err("No pudimos calcular el envío. Revisá el código postal.", 400);
     if (!a.coordinar && !a.seleccionada) return err("Esa modalidad no está disponible para tu destino. Elegí la otra.", 409);
+    const carrier = a.seleccionada?.carrier || "andreani";
+    const correo = nombreCorreo(carrier);
+    // la sucursal elegida se verifica contra Envía (con su código se puede generar la etiqueta)
+    const dest = entrega.destino.modalidad === "sucursal" ? await confirmarSucursal(entrega.destino, carrier) : entrega.destino;
     const lugar = dest.modalidad === "sucursal"
-      ? `Sucursal Andreani: ${dest.sucursal}`
+      ? `Sucursal ${correo}: ${dest.sucursal}`
       : `${dest.calle} ${dest.numero}${dest.piso ? `, ${dest.piso}` : ""}`;
     const donde = `${dest.localidad}, ${dest.provincia} (${dest.cp})`;
     envioCopia = {
       ...envioCopia,
-      name: a.coordinar ? "Envío a coordinar (Andreani)" : `Envío por Andreani · ${MODALIDADES[dest.modalidad]}`,
+      name: a.coordinar ? `Envío a coordinar (${correo})` : `Envío por ${correo} · ${MODALIDADES[dest.modalidad]}`,
       detalle: `${lugar} · ${donde}`,
       price: c.shipping_cost,
     };
@@ -88,7 +91,9 @@ export async function POST(req) {
       medidas: a.paquete ? { alto: a.paquete.alto, ancho: a.paquete.ancho, largo: a.paquete.largo } : null,
       fuente: a.fuente,
       coordinar: a.coordinar,
-      ref_carrier: a.seleccionada?.carrier || null,
+      carrier,
+      servicio: a.seleccionada?.servicio || null,
+      ref_carrier: a.seleccionada ? (a.fuente === "respaldo" ? "Tabla de respaldo" : correo) : null,
       ref_precio: a.seleccionada?.ref ?? null,
       cobrado: c.shipping_cost,
       gratis: Boolean(a.gratis),

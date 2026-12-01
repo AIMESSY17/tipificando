@@ -6,6 +6,7 @@ import { Logo } from "@/components/Logo";
 
 export const metadata = { title: "¡Gracias! · tipificado…|", robots: { index: false } };
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // si el pago se confirma acá, la etiqueta se crea después de responder
 
 const TXT = {
   aprobado: ["¡Gracias por tu compra!", "Tu pago se acreditó. Ya empezamos a preparar tu pieza: te escribimos para coordinar la entrega."],

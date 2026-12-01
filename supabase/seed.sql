@@ -45,7 +45,7 @@ select * from (values
 ) as v(kind, name, address, hours, price, sort)
 where not exists (select 1 from shipping_options);
 
--- Opción «Envío por Andreani» (cotizada en vivo con Zipnova). Se agrega una sola vez.
+-- Opción «Envío por Andreani» (cotizada en vivo con Envía). Se agrega una sola vez.
 insert into shipping_options (kind, name, address, hours, price, sort)
 select 'andreani', 'Envío por Andreani', '', '', 0, coalesce((select max(sort) + 1 from shipping_options), 0)
 where not exists (select 1 from shipping_options where kind = 'andreani');

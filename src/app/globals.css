@@ -640,14 +640,13 @@ input, textarea, select { -webkit-user-select: text; user-select: text; -webkit-
 .ficha-cuerpo .btn-oscuro:disabled { cursor: not-allowed; }
 .ficha-cuerpo .btn-oscuro.sin-stock:disabled { opacity: 1; background: #B3261E; color: #FFF4E6; }
 
-/* Envío: «ENVÍO CON 30% OFF · ANDREANI» como etiqueta de envío (Store.jsx, CartelEnvio). Tinta con línea de corte punteada
-   y el porcentaje en crema, para que no se confunda con los sellos de stock (ámbar / rojo). Contraste crema/tinta ≈ 14:1. */
+/* Cartel de envío como etiqueta de envío (Store.jsx, CartelEnvio). Tinta con línea de corte punteada,
+   para que no se confunda con los sellos de stock (ámbar / rojo). Contraste crema/tinta ≈ 14:1. */
 .cartel-envio { position: relative; display: inline-flex; align-items: center; gap: 8px; width: max-content; max-width: 100%; min-height: 30px; margin: 0; padding: 6px 12px 5px 10px;
   font-family: var(--f-display); font-weight: 700; font-size: 12.5px; letter-spacing: 0.05em; line-height: 1.15; text-transform: uppercase;
   background: var(--tinta); color: var(--crema); border-radius: 3px 5px 3px 6px / 5px 3px 6px 3px;
   outline: 1.5px dashed rgba(246, 240, 228, 0.5); outline-offset: -4px; box-shadow: 0 2px 6px rgba(30, 15, 5, 0.28);
   transform: rotate(-0.8deg); transform-origin: 50% 60%; animation: cartel-cae 260ms cubic-bezier(0.3, 1.5, 0.5, 1) both; }
-.cartel-envio b { padding: 1px 5px 0; border-radius: 2px; background: var(--crema); color: var(--tinta); font-weight: 700; }
 .cartel-ico { flex: none; width: 20px; height: 14px; }
 .cartel-envio.en-ficha { margin: -2px 0 14px 2px; }
 .cartel-envio.en-carrito { justify-self: start; margin: 0 0 2px 2px; }

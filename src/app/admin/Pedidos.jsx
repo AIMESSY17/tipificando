@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { VENTA } from "@/lib/precios";
-import { textoParaAndreani, linkSeguimiento } from "@/lib/envio";
+import { textoParaAndreani, seguimientoDe, nombreCorreo, etiquetaEnvio, envioConProblema } from "@/lib/envio";
 import {
   useAdm, useDatos, q, money, numPedido, fecha, fechaLarga, hace, Estado, ETIQUETA_ESTADO, PASOS,
   Buscador, Filtros, Titulo, Esqueleto, Vacio, ErrorCarga, Hoja, mensajeError, descargar,
@@ -31,6 +31,11 @@ export function usuarioIg(contacto = "") {
   return m ? m[1] : null;
 }
 
+const textoSeguimiento = (o) => {
+  const s = seguimientoDe(o);
+  return ` Seguimiento ${s.correo}: ${o.tracking_number}${s.link ? ` → ${s.link}` : ""}`;
+};
+
 // Mensaje armado según el estado del pedido
 export function mensajePara(o) {
   const n = numPedido(o.number);
@@ -42,7 +47,7 @@ export function mensajePara(o) {
     case "en produccion": return `${hola} Tu pedido ${n} ya está en producción 🔥 Te avisamos apenas esté listo.`;
     case "enviado": return retiro
       ? `${hola} Tu pedido ${n} ya está listo para retirar en el taller${o.shipping?.detalle ? " (" + o.shipping.detalle + ")" : ""}. ¡Te esperamos!`
-      : `${hola} Tu pedido ${n} ya salió 📦${o.tracking_number ? ` Seguimiento Andreani: ${o.tracking_number} → ${linkSeguimiento(o.tracking_number)}` : " En breve lo tenés en tu casa."}`;
+      : `${hola} Tu pedido ${n} ya salió 📦${o.tracking_number ? textoSeguimiento(o) : " En breve lo tenés en tu casa."}`;
     case "entregado": return `${hola} ¿Llegó todo bien con tu pedido ${n}? Esperamos que lo disfrutes. Si le sacás una foto, nos encantaría verla ✨`;
     case "cancelado": return `${hola} Te escribimos por tu pedido ${n}: quedó cancelado. Cualquier duda, contestanos por acá.`;
     case "rechazado": return `${hola} Vimos que el pago de tu pedido ${n} no se completó. Si querés, te pasamos otra forma de pago.`;
@@ -73,13 +78,13 @@ export function BotonesContacto({ o, compacto }) {
 // ---------- CSV para Excel ----------
 function csv(pedidos) {
   const c = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const filas = [["Número", "Fecha", "Cliente", "Contacto", "Piezas", "Subtotal", "Descuento", "Cupón", "Entrega", "Costo de envío", "Total", "Estado", "Pago Mercado Pago", "Mail", "Seguimiento Andreani", "Nota del cliente", "Notas internas"]];
+  const filas = [["Número", "Fecha", "Cliente", "Contacto", "Piezas", "Subtotal", "Descuento", "Cupón", "Entrega", "Costo de envío", "Total", "Estado", "Pago Mercado Pago", "Mail", "Seguimiento", "Estado del envío", "Nota del cliente", "Notas internas"]];
   for (const o of pedidos)
     filas.push([
       numPedido(o.number), new Date(o.created_at).toLocaleString("es-AR"), o.customer_name, o.contact,
       (o.items || []).map((it) => `${it.qty} x ${it.name} (${it.color})`).join(" | "),
       o.subtotal ?? o.total, o.discount || 0, o.coupon_code || "", o.shipping?.name || "", o.shipping_cost || 0, o.total,
-      ETIQUETA_ESTADO[o.status] || o.status, MP[o.mp_status] || "", o.email || "", o.tracking_number || "", o.note || "", o.internal_notes || "",
+      ETIQUETA_ESTADO[o.status] || o.status, MP[o.mp_status] || "", o.email || "", o.tracking_number || "", etiquetaEnvio(o.envio_estado), o.note || "", o.internal_notes || "",
     ]);
   // ";" y BOM: así Excel en castellano lo abre bien, con tildes
   return "﻿" + filas.map((f) => f.map(c).join(";")).join("\r\n");
@@ -196,15 +201,60 @@ export function FilaPedido({ o, onClick }) {
       <span className="adm-num">{numPedido(o.number)}</span>
       <span className="adm-fila-txt">
         <b>{!o.seen && <i className="adm-punto" aria-label="Sin ver" />}{o.customer_name}</b>
-        <small>{o.alerta && <b className="adm-aviso">⚠ {o.alerta} · </b>}{fecha(o.created_at, true)} · {piezas} {piezas === 1 ? "pieza" : "piezas"}{o.shipping?.name ? " · " + o.shipping.name : ""}</small>
+        <small>{o.alerta && <b className="adm-aviso">⚠ {o.alerta} · </b>}{envioConProblema(o.envio_estado) && <b className="adm-aviso">⚠ Envío: {etiquetaEnvio(o.envio_estado)} · </b>}{fecha(o.created_at, true)} · {piezas} {piezas === 1 ? "pieza" : "piezas"}{o.shipping?.name ? " · " + o.shipping.name : ""}</small>
       </span>
       <span className="adm-fila-der"><b>{money(o.total)}</b><Estado s={o.status} /></span>
     </button>
   );
 }
 
-// ===================== DESPACHO (Andreani) =====================
-// Datos para cargar el envío a mano en Andreani + número de seguimiento (le llega un mail al comprador)
+// ===================== ENVÍO CON ENVÍA =====================
+// Etiqueta que se crea sola al pagarse el pedido (lib/despacho.js). Desde acá se abre, o se crea si no salió.
+function EnvioEnvia({ o, onGuardado }) {
+  const { api, toast, confirmar } = useAdm();
+  const [busy, setBusy] = useState(false);
+  const envia = o.shipping_detail?.envia || {};
+  const estado = o.envio_estado;
+  const pagado = ["pagado", "en produccion"].includes(o.status);
+  const puedeCrear = pagado && !o.tracking_number && !o.shipping_detail?.coordinar;
+
+  const crear = async () => {
+    const dudoso = ["revisar", "creando"].includes(estado);
+    const si = await confirmar({
+      titulo: dudoso ? "¿Ya lo revisaste en Envía?" : "¿Crear el envío?",
+      texto: dudoso
+        ? "El intento anterior quedó sin respuesta. Entrá a tu cuenta de Envía y fijate que la etiqueta NO se haya creado: si ya existe y creás otra, se cobra dos veces."
+        : "Se crea la etiqueta en Envía y su costo se descuenta de tu saldo.",
+      si: dudoso ? "No existe: crearla" : "Crear etiqueta", peligro: false,
+    });
+    if (!si) return;
+    setBusy(true);
+    const r = await api("admin/envio-crear", "POST", { id: o.id, forzar: dudoso });
+    setBusy(false);
+    toast(r.error || (r.ambiente === "sandbox" ? "Envío de prueba creado ✓ (la etiqueta no es real)" : "Etiqueta creada ✓"), { dur: 5000 });
+    onGuardado();
+  };
+
+  if (!("envio_estado" in o)) return null; // todavía no se corrió supabase/envios.sql
+  if (!estado && !puedeCrear) return null;
+  return (
+    <>
+      <p className="adm-label">Etiqueta de Envía</p>
+      <div className="adm-caja adm-despacho">
+        <div className="adm-dato"><span>Estado</span><b className={envioConProblema(estado) ? "adm-aviso" : undefined}>{estado ? etiquetaEnvio(estado) : "Sin etiqueta"}</b></div>
+        {o.envio_carrier && <div className="adm-dato"><span>Correo</span><b>{nombreCorreo(o.envio_carrier)}</b></div>}
+        {envia.costo > 0 && <div className="adm-dato"><span>Costo de la etiqueta</span><b>{money(envia.costo)}</b></div>}
+        {envia.error && !o.tracking_number && <p className="adm-ayuda">{envia.error}</p>}
+        {envia.ambiente === "sandbox" && <p className="adm-ayuda">⚠ Es una etiqueta de prueba: no sirve para despachar.</p>}
+        {o.etiqueta_url && <a className="adm-btn negro" href={o.etiqueta_url} target="_blank" rel="noreferrer">Abrir la etiqueta (PDF) ↗</a>}
+        {puedeCrear && <button className="adm-btn negro" onClick={crear} disabled={busy}>{busy ? "Creando…" : estado && estado !== "omitido" ? "Reintentar" : "Crear envío en Envía"}</button>}
+      </div>
+    </>
+  );
+}
+
+// ===================== DESPACHO =====================
+// Datos del envío + número de seguimiento (si se carga a mano, le llega un mail al comprador)
 function Despacho({ o, onGuardado }) {
   const { api, toast } = useAdm();
   const d = o.shipping_detail;
@@ -212,14 +262,18 @@ function Despacho({ o, onGuardado }) {
   const [num, setNum] = useState(o.tracking_number || "");
   const [busy, setBusy] = useState(false);
   const pagado = ["pagado", "en produccion", "enviado", "entregado"].includes(o.status);
+  const correo = nombreCorreo(o.envio_carrier || d.carrier || "andreani");
+  const seg = seguimientoDe(o);
+  // la etiqueta puede llegar después de abrir el pedido
+  useEffect(() => { setNum(o.tracking_number || ""); }, [o.tracking_number]);
 
   const copiar = async () => {
-    try { await navigator.clipboard.writeText(textoParaAndreani(o)); toast("Datos copiados ✓ Pegalos en Andreani"); }
+    try { await navigator.clipboard.writeText(textoParaAndreani(o)); toast("Datos copiados ✓"); }
     catch { window.prompt("Copiá los datos:", textoParaAndreani(o)); }
   };
   const guardar = async () => {
     const t = num.trim();
-    if (!t) return toast("Pegá el número de seguimiento de Andreani");
+    if (!t) return toast("Pegá el número de seguimiento");
     setBusy(true);
     const r = await api("admin/seguimiento", "POST", { id: o.id, tracking: t });
     setBusy(false);
@@ -236,18 +290,21 @@ function Despacho({ o, onGuardado }) {
 
   return (
     <>
-      <p className="adm-label">Para despachar con Andreani</p>
+      <EnvioEnvia o={o} onGuardado={onGuardado} />
+
+      <p className="adm-label">Para despachar con {correo}</p>
       <div className="adm-caja adm-despacho">
         <div className="adm-dato"><span>Nombre</span><b>{o.customer_name}</b></div>
         <div className="adm-dato"><span>Mail</span><b>{o.email || "No dejó mail"}</b></div>
         <div className="adm-dato"><span>Teléfono / contacto</span><b>{o.contact || "—"}</b></div>
-        <div className="adm-dato"><span>Entrega</span><b>{d.modalidad === "sucursal" ? "A sucursal Andreani" : "A domicilio"}</b></div>
+        {dest.telefono && <div className="adm-dato"><span>Teléfono para el correo</span><b>{dest.telefono}</b></div>}
+        <div className="adm-dato"><span>Entrega</span><b>{d.modalidad === "sucursal" ? `A sucursal ${correo}` : "A domicilio"}</b></div>
         <div className="adm-dato"><span>{d.modalidad === "sucursal" ? "Sucursal" : "Dirección"}</span>
           <b>{d.modalidad === "sucursal" ? dest.sucursal : `${dest.calle} ${dest.numero}${dest.piso ? `, ${dest.piso}` : ""}`}</b></div>
         <div className="adm-dato"><span>Localidad</span><b>{dest.localidad}, {dest.provincia} (CP {dest.cp})</b></div>
         {d.peso_g > 0 && <div className="adm-dato"><span>Peso</span><b>{d.peso_g} g</b></div>}
         {d.medidas && <div className="adm-dato"><span>Medidas</span><b>{d.medidas.alto} × {d.medidas.ancho} × {d.medidas.largo} cm</b></div>}
-        <button className="adm-btn negro" onClick={copiar}>Copiar datos para Andreani</button>
+        <button className="adm-btn" onClick={copiar}>Copiar datos del envío</button>
       </div>
 
       <p className="adm-label">Envío cobrado al comprador</p>
@@ -256,22 +313,24 @@ function Despacho({ o, onGuardado }) {
         {d.ref_precio != null && <div className="adm-dato"><span>Referencia ({d.ref_carrier}{d.demora ? ` · ${d.demora}` : ""})</span><b>{money(d.ref_precio)}</b></div>}
         <p className="adm-ayuda">
           {d.coordinar ? "No se pudo cotizar automáticamente: coordinalo por mensaje con el comprador."
-            : d.fuente === "respaldo" ? "Se cobró según la tabla de respaldo (Zipnova no respondió)."
-            : "Compará lo cobrado con lo que te cuesta en Andreani para afinar el factor en Envíos."}
+            : d.fuente === "respaldo" ? "Se cobró según la tabla de respaldo (la cotización en vivo no respondió)."
+            : "Compará lo cobrado con lo que te cuesta la etiqueta para afinar el margen en Envíos."}
         </p>
       </div>
 
-      <p className="adm-label">Número de seguimiento de Andreani</p>
+      <p className="adm-label">Número de seguimiento</p>
       <div className="adm-grupo">
         <div className="adm-despacho-fila">
           <input value={num} onChange={(e) => setNum(e.target.value)} placeholder="ej: 360003456789012" aria-label="Número de seguimiento" disabled={!pagado} />
-          <button className="adm-btn negro" onClick={guardar} disabled={busy || !pagado}>{busy ? "Guardando…" : o.tracking_number ? "Actualizar" : "Guardar y avisar"}</button>
+          <button className="adm-btn negro" onClick={guardar} disabled={busy || !pagado}>{busy ? "Guardando…" : o.tracking_number && o.tracking_sent_at ? "Actualizar" : "Guardar y avisar"}</button>
         </div>
         <p className="adm-ayuda">
           {!pagado ? "Se habilita cuando el pedido está pagado."
-            : o.tracking_number
-              ? <>Guardado. {o.tracking_sent_at ? `Mail enviado el ${fechaLarga(o.tracking_sent_at)}. ` : o.email ? "" : "El comprador no dejó mail. "}<a href={linkSeguimiento(o.tracking_number)} target="_blank" rel="noreferrer">Ver seguimiento ↗</a></>
-              : "Al guardarlo, el pedido pasa a «Enviado» y al comprador le llega un mail con el número y el link de seguimiento."}
+            : o.tracking_number && o.status !== "pagado" && o.status !== "en produccion"
+              ? <>Guardado. {o.tracking_sent_at ? `Mail enviado el ${fechaLarga(o.tracking_sent_at)}. ` : o.email ? "" : "El comprador no dejó mail. "}{seg.link && <a href={seg.link} target="_blank" rel="noreferrer">Ver seguimiento ↗</a>}</>
+              : o.tracking_number
+                ? "Cuando despaches el paquete, el pedido pasa solo a «Enviado» y se le manda el mail al comprador. También podés hacerlo ya con «Guardar y avisar»."
+                : "Al guardarlo, el pedido pasa a «Enviado» y al comprador le llega un mail con el número y el link de seguimiento."}
         </p>
       </div>
     </>

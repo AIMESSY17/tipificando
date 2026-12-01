@@ -9,6 +9,7 @@ import { credencialesMP, modoPruebaDe, MODO_KEY } from "@/lib/credenciales";
 // 2) Se consulta el pago a MP (no se confía en lo que llega) y se aplica al pedido de forma idempotente.
 // 3) Cada aviso queda registrado en la tabla mp_webhooks para poder revisar problemas.
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // deja terminar la creación de la etiqueta después de responder
 
 export async function POST(req) {
   const url = new URL(req.url);

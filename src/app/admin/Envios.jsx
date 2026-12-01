@@ -1,23 +1,16 @@
 "use client";
 import { useEffect, useState } from "react";
-import { cfgEnvio, conDescuento, cartelEnvio } from "@/lib/envio";
+import { cfgEnvio, conDescuento } from "@/lib/envio";
 import EnviosAuto from "./EnviosAuto";
 import { useAdm, useDatos, q, money, Titulo, Esqueleto, ErrorCarga, mensajeError } from "./ui";
 
-// Andreani es la ÚNICA forma de envío de la tienda (a domicilio o a sucursal). Acá el dueño pone el descuento
-// que se aplica sobre la cotización y, más abajo, ajusta cómo se cotiza (EnviosAuto).
+// Envíos con Envía (por defecto, Andreani a domicilio o a sucursal). Acá el dueño pone el descuento de envío
+// y, más abajo, el resto de los ajustes (EnviosAuto).
 export default function Envios() {
   return (
     <>
       <Titulo>Envíos</Titulo>
-      <p className="adm-ayuda">La tienda envía solo por <b>Andreani</b>, a domicilio o a sucursal. El costo se calcula con el código postal del cliente y se suma solo al total y a Mercado Pago. El envío real lo despachás vos con tu cuenta de Andreani.</p>
-      <div className="adm-caja adm-andreani">
-        <span className="adm-ic-envio" aria-hidden>🚚</span>
-        <div>
-          <b>Envío por Andreani</b>
-          <small>Única opción en la tienda · a domicilio o a sucursal</small>
-        </div>
-      </div>
+      <p className="adm-ayuda">El costo se calcula con el código postal del cliente y se suma solo al total y a Mercado Pago. Cuando se paga, la etiqueta se crea en Envía; vos la imprimís desde el pedido y despachás el paquete.</p>
       <DescuentoEnvio />
       <EnviosAuto />
     </>
@@ -47,7 +40,6 @@ function DescuentoEnvio() {
   // ejemplo en vivo con el redondeo que ya tiene guardado
   const cfg = { ...datos.data, descuento: pct };
   const final = conDescuento(EJEMPLO, cfg);
-  const cartel = cartelEnvio(pct);
 
   const guardar = async () => {
     setBusy(true);
@@ -63,9 +55,9 @@ function DescuentoEnvio() {
 
   return (
     <section className="adm-desc-envio" aria-labelledby="desc-envio-tit">
-      <p className="adm-label" id="desc-envio-tit">Descuento de envío Andreani (%)</p>
+      <p className="adm-label" id="desc-envio-tit">Descuento de envío (%)</p>
       <div className="adm-caja">
-        <p className="adm-ayuda">Se descuenta de la cotización de Andreani que ve el cliente. En la tienda aparece el cartel con el número que pongas; con 0 no hay descuento ni cartel.</p>
+        <p className="adm-ayuda">Se descuenta del envío que paga el cliente: al pagar ve el precio anterior tachado. Con 0 no hay descuento. El cartel de la tienda se edita aparte, más abajo.</p>
         <label className="adm-desc-campo">
           <span>Descuento</span>
           <span className="adm-desc-input">
@@ -80,12 +72,6 @@ function DescuentoEnvio() {
           <b>{pct > 0 && <s>{money(EJEMPLO)}</s>} {money(final)}</b>
           <small>{pct > 0 ? `El cliente paga ${money(final)} (ahorra ${money(EJEMPLO - final)}).` : "Sin descuento: el cliente paga la cotización completa."}</small>
         </div>
-        <p className="adm-label">Así se ve en la tienda</p>
-        {cartel ? (
-          <p className="adm-cartel-envio" aria-label={cartel}>🚚 Envío con <b>{pct}% OFF</b> · Andreani</p>
-        ) : (
-          <p className="adm-ayuda">Con 0% no se muestra ningún cartel.</p>
-        )}
         <button className="adm-btn negro" onClick={guardar} disabled={busy || !sucio || fuera}>
           {busy ? "Guardando…" : sucio ? "Guardar descuento" : "Descuento guardado"}
         </button>

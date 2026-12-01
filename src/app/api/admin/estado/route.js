@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, requireAdmin, sitio, esSoporte } from "@/lib/server";
 import { mailsActivos, enviarMail } from "@/lib/pagos";
-import { zipnovaActivo } from "@/lib/zipnova";
+import { ambienteEnvia, enviaActivo } from "@/lib/envia";
 import { credencialesMP, consultarCuenta, faltaParaCobrar, modoPruebaDe, textoCuenta, MODO_KEY } from "@/lib/credenciales";
 
 // "Estado de la tienda" para Ajustes. Solo admins. NUNCA devuelve claves (ni cifradas, ni partes).
@@ -101,6 +101,15 @@ function sitioOk(req, sop) {
   return item(true, T, `${s} (ahí vuelve el cliente después de pagar y llegan los avisos de pago).`);
 }
 
+function envios(sop) {
+  const T = "Envíos (Envía)";
+  if (!enviaActivo()) return { ...item(null, T, sop ? "Falta ENVIA_TOKEN: el envío sale de la tabla de respaldo o «a coordinar» y no se crean etiquetas." : "No está activado (opcional): el envío sale de la tabla de respaldo o «a coordinar»."), opcional: true };
+  const sinWebhook = !String(process.env.ENVIA_WEBHOOK_TOKEN || "").trim();
+  const aviso = sinWebhook ? (sop ? " Falta ENVIA_WEBHOOK_TOKEN: el seguimiento no actualiza los pedidos." : ` El seguimiento todavía no actualiza los pedidos. ${AVISAR}`) : "";
+  if (ambienteEnvia() === "sandbox") return { ...item(null, T, (sop ? "En modo prueba (sandbox): las etiquetas no son reales. Para producción: ENVIA_AMBIENTE=produccion con un token de producción." : `En modo prueba: las etiquetas no son reales. ${AVISAR}`) + aviso), opcional: true };
+  return item(true, T, `Conectado: el envío se cotiza solo y las etiquetas se crean al pagarse el pedido.${aviso}`);
+}
+
 async function ultimoAviso() {
   const db = adminDb();
   if (!db) return null;
@@ -121,9 +130,7 @@ export async function GET(req) {
     webhook(cred, sop),
     claveServidor(cred, sop),
     sitioOk(req, sop),
-    zipnovaActivo()
-      ? item(true, "Cotización de envíos (Zipnova)", "Configurada: el costo de Andreani se calcula solo al pagar.")
-      : { ...item(null, "Cotización de envíos (Zipnova)", sop ? "Faltan ZIPNOVA_KEY, ZIPNOVA_SECRET, ZIPNOVA_ACCOUNT_ID o ZIPNOVA_ORIGIN_ID: el envío sale de la tabla de respaldo o «a coordinar»." : "No está activada (opcional): el envío sale de la tabla de respaldo o «a coordinar»."), opcional: true },
+    envios(sop),
     mailsActivos()
       ? item(true, "Mail al dueño", `Cuando entra un pago, llega un mail a ${process.env.MAIL_DUENO}.`)
       : { ...item(null, "Mail al dueño", sop ? "Desactivado (opcional). Con RESEND_API_KEY y MAIL_DUENO llega un mail con cada pago. El aviso en el panel funciona igual." : "Desactivado (opcional). Si quisieras recibir un mail con cada pago, pedíselo a quien te hizo la tienda. El aviso en el panel funciona igual."), opcional: true },

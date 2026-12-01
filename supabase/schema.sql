@@ -41,7 +41,7 @@ alter table products add column if not exists pedestal text not null default '';
 alter table products add column if not exists sale_price integer;                       -- precio de oferta (vacío = sin oferta)
 alter table products add column if not exists badge text not null default '';          -- '' | nuevo | ultimas
 alter table products add column if not exists production_time text not null default ''; -- vacío = usa el general
--- Envío: peso YA EMBALADA (gramos) y medidas de la caja (cm). Con esto se cotiza el envío en Zipnova.
+-- Envío: peso YA EMBALADA (gramos) y medidas de la caja (cm). Con esto se cotiza el envío en Envía.
 alter table products add column if not exists weight_g integer;
 alter table products add column if not exists height_cm numeric;
 alter table products add column if not exists width_cm numeric;
@@ -72,7 +72,7 @@ alter table orders add column if not exists internal_notes text not null default
 -- "seen": los pedidos que ya existían quedan como vistos; los nuevos entran sin ver
 alter table orders add column if not exists seen boolean not null default true;
 alter table orders alter column seen set default false;
--- Envío por Andreani (cotizado con Zipnova; el envío real lo despacha el dueño a mano)
+-- Envío (datos de entrega y seguimiento; las columnas de la etiqueta de Envía están en envios.sql)
 alter table orders add column if not exists email text;                    -- mail del comprador (para avisarle el seguimiento)
 alter table orders add column if not exists shipping_detail jsonb;         -- modalidad, destino completo, peso, medidas, transporte y precio de referencia, precio cobrado
 alter table orders add column if not exists tracking_number text;          -- número de seguimiento de Andreani
@@ -377,7 +377,7 @@ create table if not exists shipping_options (
   created_at timestamptz not null default now()
 );
 
--- 'andreani' = envío cotizado en vivo con Zipnova (en bases anteriores, se amplía el check)
+-- 'andreani' = envío cotizado en vivo con Envía (en bases anteriores, se amplía el check)
 alter table shipping_options drop constraint if exists shipping_options_kind_check;
 alter table shipping_options add constraint shipping_options_kind_check check (kind in ('retiro', 'coordinar', 'zona', 'andreani'));
 

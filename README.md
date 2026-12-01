@@ -251,39 +251,53 @@ El stock es **opcional y por pieza**: mientras no lo prendas, la pieza se vende 
 - **Mail:** te llega uno cuando una pieza entra en «últimas unidades» y otro cuando se queda sin stock (uno por vez, no uno por venta). Usa los mismos mails que el aviso de pedidos (`RESEND_API_KEY` y `MAIL_DUENO`).
 
 ### Envíos, vacaciones y ajustes
-- **Más → Envíos:** retiro en el taller (con dirección y horario), envío a coordinar, un costo fijo por zona (por ejemplo, CABA $ 4.500) o **Envío por Andreani** (el costo se calcula solo con el código postal; ver más abajo). El cliente elige al pagar y el costo se suma solo.
+- **Más → Envíos:** retiro en el taller (con dirección y horario), envío a coordinar, un costo fijo por zona (por ejemplo, CABA $ 4.500) o **Envío** cotizado con el código postal (ver «Envíos con Envía»). El cliente elige al pagar y el costo se suma solo.
 - **Más → Ajustes → Modo vacaciones:** pausa las compras y muestra un cartel con la fecha de vuelta. La tienda se sigue viendo.
 - **Más → Ajustes → Mercado Pago:** tus credenciales de Mercado Pago (las cargás vos; se guardan cifradas y no se vuelven a mostrar), la URL del aviso de pagos para copiar, «Probar conexión», el **modo prueba** y el registro de quién cambió qué y cuándo.
 - **Más → Ajustes:** textos de la tienda, WhatsApp, tiempo de producción general, datos del negocio (van al pie y al comprobante), **Estado de la tienda** (tildes verdes/rojos: base de datos, Mercado Pago, webhook, credenciales, URL y mails) y **administradores** (para invitar a alguien más al panel).
 
-### Envío por Andreani (cálculo automático)
-**Andreani es la única forma de envío** de la tienda (a domicilio o a sucursal): en el checkout no aparece retiro, «a coordinar» ni costo fijo, aunque hayan quedado cargados en la base. La tienda **cotiza** el envío con Zipnova según el código postal del cliente, **desde Salta** (`ENVIO_ORIGEN_*` y `ZIPNOVA_ORIGIN_ID`, ver `.env.example`), pero **no despacha nada**: el envío real lo cargás vos a mano con tu cuenta de Andreani.
+### Envíos con Envía
+La tienda usa [Envía.com](https://envia.com) para tres cosas: **cotizar** el envío al pagar (por defecto **solo Andreani**, a domicilio o a sucursal, **desde Salta**), **crear la etiqueta** cuando Mercado Pago aprueba el pago y **actualizar el pedido** con el seguimiento.
 
-**Descuento de envío:** en **Más → Envíos → «Descuento de envío Andreani (%)»** ponés un número (ej: 30). Se descuenta de la cotización (también de la tabla de respaldo), el checkout muestra el precio tachado y la tienda muestra el cartel **«Envío con 30% OFF · Andreani»** en la ficha de cada pieza, en el carrito y al pagar. Con 0 no hay descuento ni cartel. Ahí mismo ves un ejemplo en vivo de cómo queda el precio.
+**Poner en marcha (en modo prueba)**
+1. Supabase → **SQL Editor** → pegá todo `supabase/envios.sql` → **Run**.
+2. En [shipping-test.envia.com](https://shipping-test.envia.com/settings/developers) (sandbox) creá un token. Un token de producción **no sirve** en sandbox, ni al revés.
+3. En Vercel cargá las variables de «Envíos con Envía» de `.env.example`, con `ENVIA_AMBIENTE=sandbox`, y hacé **Redeploy**.
+4. En Envía → Desarrolladores → **Webhooks**, agregá `https://TU-SITIO/api/envios/webhook?token=ENVIA_WEBHOOK_TOKEN` (reemplazá por el valor real), tipo **statusUpdateWithEcommerceInfo**, y tocá **Probar**: tiene que responder 200.
+5. Panel → **Más → Envíos → Origen y remitente**: nombre, teléfono, calle y número. Sin eso no se crean etiquetas.
+6. **Más → Piezas**: cada pieza necesita peso embalada y medidas de la caja.
+7. **Más → Envíos → Simulador**: poné un CP y un peso. Tiene que decir «Cotización en vivo de Envía».
 
-**Qué tenés que cargar una vez**
-1. **Más → Piezas →** entrá a cada pieza → «Envío: peso y caja»: peso con la pieza ya embalada (gramos) y medidas de la caja (alto, ancho, largo en cm). Las 10 piezas vienen con valores **estimados** (se marcan «Envío estimado»): pesalas embaladas y corregilos. Si a una pieza le falta, el panel te avisa y esa pieza no se puede cotizar.
-2. **Más → Envíos →** abajo, «Cotización automática»: factor, margen, redondeo y envío gratis (opcional). Ahí también está la **tabla de respaldo** (por provincia, a domicilio y a sucursal) que se usa **solo** si Zipnova no responde.
+También se puede probar desde la compu, con el token de **sandbox** en `.env.local` (cotiza a Salta, CABA y Patagonia y busca sucursales; con `--crear` genera un envío de prueba):
+```
+node --env-file=.env.local scripts/probar-envia.mjs
+node --env-file=.env.local scripts/probar-envia.mjs --crear
+```
 
-**Cuando entra un pedido con Andreani**
-1. Abrí el pedido: en **«Para despachar con Andreani»** están nombre, mail, teléfono, dirección o sucursal, peso y medidas. Tocá **«Copiar datos para Andreani»** y pegalos en tu cuenta de Andreani.
-2. Cuando Andreani te dé el **número de seguimiento**, pegalo en el pedido y tocá **«Guardar y avisar»**: el pedido pasa a «Enviado» y al comprador le llega un mail con el número y el link de seguimiento.
-3. Más abajo ves **cuánto se le cobró de envío** al comprador, para compararlo con lo que te cobra Andreani.
+**Pasar a producción**
+1. Probá antes en sandbox una compra completa: cotizar, pagar, ver la etiqueta en el pedido y probar el webhook.
+2. En [shipping.envia.com](https://shipping.envia.com/settings/developers) creá el token de **producción** y **cargá saldo** (sin saldo la etiqueta falla).
+3. En Vercel cambiá `ENVIA_TOKEN` por ese y poné `ENVIA_AMBIENTE=produccion`. **Redeploy**.
+4. Cargá el webhook también en la cuenta de producción (paso 4 de arriba).
+5. Cotizá de nuevo en el simulador: ya no tiene que decir «modo prueba».
+6. Los pedidos que quedaron con etiqueta de prueba tienen un seguimiento falso: despachalos cargando el envío en Envía.
 
-**Si Zipnova falla o tarda más de 6 segundos:** se usa la tabla de respaldo; si esa provincia está vacía, el cliente ve «Envío a coordinar» y puede pagar igual (pagando solo las piezas).
+**Qué pasa con cada pedido**
+- Al aprobarse el pago se crea la etiqueta (**Más → Envíos → «Crearla sola al pagarse»** lo apaga). En el pedido aparece **«Abrir la etiqueta (PDF)»**.
+- El pedido sigue en «Pagado» mientras hacés las piezas. Cuando Envía avisa que el paquete salió, pasa a «Enviado» y al comprador le llega el mail con el seguimiento (también podés tocar **«Guardar y avisar»** antes). Cuando avisa que se entregó, pasa a «Entregado».
+- **Si algo falla** (sin saldo, falta un dato…), el pedido muestra el motivo y el botón **«Reintentar»**. El pago no se ve afectado.
+- **«Hay que revisarlo en Envía»**: Envía no respondió a tiempo y no se sabe si la etiqueta se creó. Mirá tu cuenta antes de reintentar, para no pagarla dos veces. Por eso no se reintenta solo.
+- **No se crea sola** si el envío quedó «a coordinar», si falta el remitente, si la sucursal quedó escrita a mano (sin código) o si fue un pago de prueba con Envía en producción.
+- Si el pedido se cancela o se devuelve, la etiqueta **no se anula sola**: anulala en Envía para recuperar el saldo.
+- Si las piezas tardan en fabricarse, revisá cuánto tiempo vale una etiqueta en Andreani, o apagá la creación automática y creala desde el pedido cuando esté lista.
 
-### Cómo calibrar el factor de envío
-El precio que ve el comprador es: **referencia de Zipnova × factor × (1 + margen %)**, redondeado, y después el **descuento de envío** si pusiste uno. La referencia es Andreani si Zipnova lo devuelve; si no, el transporte más barato. Como Zipnova todavía no cotiza con tu cuenta de Andreani, el factor sirve para que el precio quede parecido a lo que **realmente** te cobra Andreani.
-1. Entrá a **Más → Envíos → Simulador**. Elegí una provincia, localidad y código postal (por ejemplo, Rosario 2000) y una pieza.
-2. Tocá **Cotizar**. Vas a ver lo que devuelve Zipnova por transporte y el **precio de referencia**.
-3. En otra pestaña, cotizá **el mismo paquete** (mismo peso, medidas y destino) en el cotizador de tu cuenta de Andreani. Anotá el precio, por ejemplo $ 11.000.
-4. Calculá el factor: **precio de Andreani ÷ precio de referencia**. Ejemplo: Andreani $ 11.000 y referencia $ 13.300 → 11.000 ÷ 13.300 = **0,83**.
-5. Cargá ese factor (con coma o punto), poné el **margen de seguridad en 0**, y tocá **Cotizar** otra vez: el «precio final al comprador» tiene que quedar casi igual al de Andreani. (El simulador usa lo que escribas aunque no hayas guardado.)
-6. Repetí con 3 o 4 destinos distintos (cerca, lejos, una sucursal y un domicilio). Si el factor da muy distinto según el destino, quedate con el **más alto** para no perder plata.
-7. Ahora sí poné el **margen de seguridad** (por ejemplo, 10 %) y tocá **«Guardar ajustes de envío»**.
-8. Revisalo de vez en cuando: en cada pedido se ve **lo cobrado** al comprador. Si Andreani te cobra más seguido de lo que cobraste, subí el factor o el margen. Cuando Andreani esté habilitado en tu cuenta de Zipnova, la tienda lo toma sola como transporte de referencia y el factor debería quedar cerca de 1.
+**Precio que paga el comprador:** cotización de Envía × **factor** × (1 + **margen** %) → redondeado, y después el **descuento de envío**. Arranca con factor 1 y margen 10 %; para cobrar justo lo cotizado, margen 0. **Envío gratis desde** pone el envío en $0 a partir de ese monto.
 
-> El factor, el margen y la tabla de respaldo **no se ven en la tienda**: solo en el panel. El descuento sí (es el número del cartel).
+**Si Envía falla o tarda más de 6 segundos:** se usa la **tabla de respaldo** por provincia; si esa provincia está vacía, el cliente ve «Envío a coordinar» y puede pagar igual (pagando solo las piezas).
+
+**Cartel de la tienda:** el texto se edita en el panel (por defecto «Envío Andreani a todo el país»; vacío = sin cartel). Si la tienda cotiza también otros correos, un cartel que nombra a Andreani no se muestra.
+
+> El margen, el factor, la tabla de respaldo y los datos del remitente **no se ven en la tienda**: solo en el panel y en el servidor.
 
 ---
 
@@ -322,9 +336,10 @@ El precio que ve el comprador es: **referencia de Zipnova × factor × (1 + marg
 | `src/app/admin/MercadoPago.jsx` · `src/app/api/admin/mercadopago` | Ajustes → Mercado Pago (pantalla) y su API: guardar con contraseña y prueba en `/users/me`, probar conexión, modo prueba; nunca devuelve valores |
 | `supabase/credenciales.sql` | Tablas `credenciales` (cifradas) y `credenciales_cambios` (registro inmutable), RLS sin políticas y sin permisos para el navegador |
 | `src/app/api/cotizar` | Calcula el total en «Pagar» (cupón y envío) |
-| `src/lib/envio.js` · `src/lib/zipnova.js` | Envío por Andreani: precio de referencia, factor y margen (`envio.js`, compartido) y cotización con Zipnova con cache de 30 min y tiempo máximo de 6 s (`zipnova.js`, solo servidor; las claves salen de `process.env`) |
-| `src/app/admin/EnviosAuto.jsx` | Ajustes de la cotización, simulador y tabla de respaldo |
-| `src/app/api/admin/seguimiento` · `envio-simulador` | Guarda el seguimiento de Andreani (y manda el mail al comprador) · simulador del panel |
+| `src/lib/envio.js` · `src/lib/envia.js` | Envíos: precio (factor, margen, redondeo), correos y estados (`envio.js`, compartido) y la API de Envía: cotización con cache de 30 min y tiempo máximo de 6 s, sucursales y creación de la etiqueta (`envia.js`, solo servidor; el token sale de `process.env`) |
+| `src/lib/despacho.js` · `src/app/api/envios/webhook` | Crea la etiqueta de un pedido pagado (con bloqueo para no duplicarla) y aplica el seguimiento que manda Envía |
+| `src/app/admin/EnviosAuto.jsx` | Origen, correos, etiqueta automática, cartel, precio, tabla de respaldo y simulador |
+| `src/app/api/admin/seguimiento` · `envio-simulador` · `envio-crear` | Guarda un seguimiento cargado a mano (y manda el mail) · simulador y estado de Envía · crear o reintentar la etiqueta de un pedido |
 | `src/app/api/admin/` | Invitar o quitar administradores, estado de la tienda y mail de prueba (solo admins) |
 | `src/app/api/checkout` | Límite anti-abuso, pedido con reserva de cupón y link de Mercado Pago; todo calculado en el servidor |
 | `src/app/api/mp-webhook` | Recibe los avisos de pago (firma obligatoria, idempotente, registro en `mp_webhooks`) |
@@ -339,7 +354,9 @@ El precio que ve el comprador es: **referencia de Zipnova × factor × (1 + marg
 ## Pendientes (TODO)
 
 - [ ] **Peso y medidas de las 10 piezas:** son estimados. Pesarlas embaladas y corregirlos en Piezas.
-- [ ] **Calibrar el factor de envío** (ver «Cómo calibrar el factor de envío») y completar la tabla de respaldo por provincia.
+- [ ] **Envíos con Envía:** correr `supabase/envios.sql`, cargar las variables y el webhook, completar el remitente y la tabla de respaldo, probar en sandbox y recién después pasar a producción (ver «Envíos con Envía»).
+- [ ] Borrar de Vercel las variables `ZIPNOVA_*` (ya no se usan).
+- [ ] Revisar `src/data/textos.js` (hoja de envíos) con el cliente.
 - [ ] Para que el mail de seguimiento llegue a cualquier comprador, el remitente (`MAIL_DESDE`) tiene que usar un dominio verificado en Resend.
 - [ ] **Precios provisorios:** pino (hoy en $ 1 de prueba en la base), budinera, pochoclera y taza clásica no están en la lista. Corregirlos en el admin.
 - [ ] Correr `supabase/ronda-precios-palta.sql` en Supabase.

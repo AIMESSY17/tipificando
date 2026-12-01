@@ -5,7 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import { seedProducts, seedSettings, seedEnvios } from "@/data/seed";
 import { armarItems, totales, normalizarCodigo, problemaCupon } from "@/lib/precios";
 import { cfgEnvio } from "@/lib/envio";
-import { cotizarAndreani, destinoParaCotizar } from "@/lib/zipnova";
+import { cotizarEnvio, destinoParaCotizar } from "@/lib/envia";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -121,7 +121,7 @@ export async function cotizar(body = {}) {
     if (!cuponError) cupon = row;
   }
   const t = totales(items, cupon, envio);
-  // Envío por Andreani: cotizado en vivo (Zipnova) con la misma función que usa el checkout
+  // Envío: cotizado en vivo con Envía (con la misma función que usa el checkout)
   let auto = null;
   if (envio?.kind === "andreani") {
     auto = await envioAndreani({ items, products, settings, body, subtotal: t.subtotal, descuento: t.discount });
@@ -135,7 +135,7 @@ async function envioAndreani({ items, products, settings, body, subtotal, descue
   const destino = destinoParaCotizar(body.destino);
   if (!destino) return { pendiente: true, modalidades: {}, cobrado: 0, coordinar: false };
   const cfg = cfgEnvio(settings.envio_cfg);
-  const r = await cotizarAndreani({ items, products, destino, cfg, respaldo: settings.envio_respaldo, subtotal, gratisSobre: subtotal - descuento });
+  const r = await cotizarEnvio({ items, products, destino, cfg, respaldo: settings.envio_respaldo, subtotal, gratisSobre: subtotal - descuento });
   const modalidad = body.destino?.modalidad === "sucursal" ? "sucursal" : "domicilio";
   const seleccionada = r.modalidades[modalidad] || null;
   return { ...r, pendiente: false, destino, modalidad, seleccionada, cobrado: seleccionada?.precio || 0, coordinar: r.fuente === "coordinar" };

@@ -1,10 +1,11 @@
 import "server-only";
 import crypto from "node:crypto";
+import { after } from "next/server";
 import { adminDb, refrescarCatalogo, sitio } from "@/lib/server";
 import { money } from "@/lib/format";
 import { numPedido } from "@/lib/precios";
-import { linkSeguimiento } from "@/lib/envio";
-import { credencialesMP, llamarMP } from "@/lib/credenciales";
+import { seguimientoDe } from "@/lib/envio";
+import { credencialesMP, llamarMP, modoPrueba } from "@/lib/credenciales";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const esUuid = (s) => UUID.test(String(s || ""));
@@ -74,6 +75,14 @@ export async function procesarPago(paymentId, { pedidoEsperado } = {}) {
   if (!res?.ok) return { ...base, ok: false, resultado: "ignorado", detalle: { ...resumen, ...res } };
 
   if (res.avisar) await avisarDueno(db, orderId).catch((e) => console.error("Mail al dueño:", e));
+  // Envío: la primera vez que el pedido queda pagado, se crea la etiqueta en Envía (lib/despacho.js)
+  if (res.avisar && res.estado === "pagado") {
+    const pagoDePrueba = pay.live_mode === false || (await modoPrueba().catch(() => false));
+    await enSegundoPlano(async () => {
+      const { crearEnvioDePedido } = await import("@/lib/despacho");
+      await crearEnvioDePedido(orderId, { pagoDePrueba });
+    });
+  }
   // Stock: el cambio de estado ya movió el stock en la base (venta / devolución de la reserva).
   // La tienda se actualiza y, si una pieza entró en «últimas unidades» o se quedó sin stock, mail.
   if (res.cambio) {
@@ -84,6 +93,17 @@ export async function procesarPago(paymentId, { pedidoEsperado } = {}) {
     }
   }
   return { ...base, ok: true, resultado: res.cambio ? "procesado" : "sin cambios", detalle: { ...resumen, ...res } };
+}
+
+// Corre la tarea después de responder (Mercado Pago no espera a Envía). Si falla, el pago queda igual de
+// aprobado: el envío se puede crear desde el pedido en el panel.
+async function enSegundoPlano(tarea) {
+  const correr = () => tarea().catch((e) => console.error("Crear envío:", e?.message || e));
+  try {
+    after(correr);
+  } catch {
+    await correr(); // fuera de un pedido web (pruebas)
+  }
 }
 
 // ---------- Mail al dueño cuando un pedido pasa a "pagado" ----------
@@ -128,15 +148,14 @@ export async function enviarMailA({ to, asunto, html, texto }) {
   return { ok: true };
 }
 
-// Mail al comprador cuando el dueño carga el número de seguimiento de Andreani
+// Mail al comprador cuando su paquete sale: lo dispara el dueño al cargar el número a mano, o el webhook de Envía
 export async function avisarEnvio(o, tracking) {
   const num = numPedido(o.number);
   const nombre = String(o.customer_name || "").split(" ")[0];
-  const link = linkSeguimiento(tracking);
+  const { correo, link } = seguimientoDe(o, tracking);
   const texto = `¡Hola${nombre ? " " + nombre : ""}! Tu pedido ${num} de tipificado ya salió 📦
 
-Número de seguimiento Andreani: ${tracking}
-Seguilo acá: ${link}
+Número de seguimiento ${correo}: ${tracking}${link ? `\nSeguilo acá: ${link}` : ""}
 
 Cualquier duda, contestá este mail o escribinos por Instagram. ¡Gracias por elegirnos!`;
   const html = `<div style="background:#f6f0e4;padding:28px 16px;font-family:${MAIL_TEXTO};color:#26201c">
@@ -144,11 +163,11 @@ Cualquier duda, contestá este mail o escribinos por Instagram. ¡Gracias por el
 <div style="margin-bottom:18px">${logoMail()}</div>
 <div style="background:#fff;border-radius:18px;padding:26px 24px;line-height:1.55;font-size:15px">
 <h2 style="margin:0 0 8px;font-family:${MAIL_TITULO};font-weight:700;font-size:24px;letter-spacing:-0.5px">Tu pedido ya salió 📦</h2>
-<p style="margin:0 0 18px;color:#6b625b">Hola${nombre ? " " + esc(nombre) : ""}, el pedido ${esc(num)} ya está en camino con Andreani.</p>
+<p style="margin:0 0 18px;color:#6b625b">Hola${nombre ? " " + esc(nombre) : ""}, el pedido ${esc(num)} ya está en camino con ${esc(correo)}.</p>
 <p style="margin:0 0 4px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#6b625b">Número de seguimiento</p>
 <p style="margin:0 0 20px;font-family:${MAIL_TITULO};font-weight:700;font-size:20px">${esc(tracking)}</p>
-<a href="${esc(link)}" style="display:inline-block;background:#26201c;color:#fff;padding:12px 20px;border-radius:99px;text-decoration:none;font-weight:600">Seguir mi envío</a>
-<p style="margin:22px 0 0;font-size:13px;color:#6b625b">Si el link no abre, entrá a andreani.com y pegá el número en «Seguí tu envío».</p>
+${link ? `<a href="${esc(link)}" style="display:inline-block;background:#26201c;color:#fff;padding:12px 20px;border-radius:99px;text-decoration:none;font-weight:600">Seguir mi envío</a>` : ""}
+<p style="margin:22px 0 0;font-size:13px;color:#6b625b">${link ? "Si el link no abre, entrá" : "Para seguirlo, entrá"} a la web de ${esc(correo)} y pegá el número en el seguimiento de envíos.</p>
 </div>
 <p style="text-align:center;font-size:12px;color:#8a8077;margin-top:16px">Gracias por elegir cerámica hecha a mano ✦</p>
 </div></div>`;

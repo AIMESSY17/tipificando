@@ -6,7 +6,8 @@ import { fotoChica } from "@/lib/fotos";
 import { getCatalog } from "@/lib/server";
 import { modoPruebaDe, pagosActivos } from "@/lib/credenciales";
 import { nivelStock, umbralDe } from "@/lib/stock";
-import { cfgEnvio } from "@/lib/envio";
+import { cfgEnvio, soloAndreani } from "@/lib/envio";
+import { correosDe } from "@/lib/envia";
 
 export const piezaDe = (products, slug) => (slug ? products.findIndex((p) => p.slug === String(slug)) : -1);
 
@@ -27,8 +28,9 @@ export async function Tienda({ slug, demo }) {
   const products = conDemo(catalogo.products, demo);
   // el factor, el margen y la tabla de respaldo de envíos son privados: no viajan al navegador
   const { envio_cfg, envio_respaldo, ...privados } = todos; // eslint-disable-line no-unused-vars
-  // salvo el descuento de envío (% OFF), que es público: arma el cartel «Envío con X% OFF · Andreani»
-  const settings = { ...privados, envio_descuento: cfgEnvio(envio_cfg).descuento };
+  // salvo el cartel de envío y si se envía solo con Andreani, que son públicos
+  const cfg = cfgEnvio(envio_cfg);
+  const settings = { ...privados, envio_cartel: cfg.cartel, envio_andreani: soloAndreani(correosDe(cfg).correos) };
   // lo mismo con el peso y las medidas de las cajas. Y el stock: el comprador NUNCA ve cuántas
   // unidades hay, solo si son las últimas o si no queda ninguna (stock_estado).
   const umbral = umbralDe(todos);

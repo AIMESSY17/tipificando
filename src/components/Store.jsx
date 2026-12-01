@@ -8,7 +8,7 @@ import { Tipeo, TipeoTinta, PieHoja, PieLados } from "./Hoja";
 import { GuiaAbrir } from "./GuiaAbrir";
 import { money, isLight, orderText, vivo } from "@/lib/format";
 import { precioDe, enOferta, primerColorLibre, nombreEnvio, detalleEnvio, costoEnvio, copiaEnvio, normalizarCodigo } from "@/lib/precios";
-import { PROVINCIAS, MODALIDADES, normalizarCp, cartelEnvio } from "@/lib/envio";
+import { PROVINCIAS, MODALIDADES, normalizarCp, cartelEnvio, telefonoDe, tituloModalidad, nombreCorreo } from "@/lib/envio";
 import { fotoChica } from "@/lib/fotos";
 import { pedirGiroscopio } from "@/lib/inclinacion";
 import { toque, MOVER, TIEMPO } from "@/lib/toque";
@@ -533,7 +533,7 @@ export default function Store({ products, settings, envios = [], inicial = 0, mo
         <Ficha prod={products[sheet]} settings={settings} flash={flash} vacaciones={vacaciones} con3d={!sin3d} cerrando={cerrando} tiro={tiro} sinEntrada={sinEntrada} onClose={cerrarFicha} onAdd={agregar} />
       )}
       {panel === "carrito" && (
-        <Carrito cart={cart} setCart={setCart} products={products} descuentoEnvio={settings.envio_descuento} faltaStock={faltaStock} setFaltaStock={setFaltaStock} vacaciones={vacaciones} onClose={() => setPanel(null)} onPay={() => setPanel("pagar")} />
+        <Carrito cart={cart} setCart={setCart} products={products} settings={settings} faltaStock={faltaStock} setFaltaStock={setFaltaStock} vacaciones={vacaciones} onClose={() => setPanel(null)} onPay={() => setPanel("pagar")} />
       )}
       {panel === "pagar" && (
         <Pagar cart={cart} settings={settings} envios={envios} vacaciones={vacaciones} pagos={pagos} onBack={() => setPanel("carrito")} onClose={() => setPanel(null)} flash={flash} onSinStock={sinStockAlPagar} />
@@ -562,16 +562,15 @@ async function compartir(prod, flash) {
   }
 }
 
-// «ENVÍO CON 30% OFF · ANDREANI»: etiqueta de envío (tinta sobre crema invertida, línea de corte punteada).
-// El número sale del descuento que pone el dueño en Panel → Envíos; con 0 no se muestra.
-function CartelEnvio({ descuento, className = "" }) {
-  const txt = cartelEnvio(descuento);
+// Cartel de envío: etiqueta de envío (tinta sobre crema invertida, línea de corte punteada).
+// El texto lo pone el dueño en Panel → Envíos; vacío no se muestra.
+function CartelEnvio({ settings, className = "" }) {
+  const txt = cartelEnvio(settings.envio_cartel, settings.envio_andreani);
   if (!txt) return null;
-  const pct = `${Math.round(Number(descuento))}% OFF`;
   return (
     <p className={"cartel-envio " + className} aria-label={txt}>
       <svg className="cartel-ico" viewBox="0 0 20 14" aria-hidden><path d="M1.5 2.5h10v8h-10zM11.5 5.5h3.6l3.4 3v2h-7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /><circle cx="5" cy="11.2" r="1.7" fill="var(--tinta)" stroke="currentColor" strokeWidth="1.4" /><circle cx="14.8" cy="11.2" r="1.7" fill="var(--tinta)" stroke="currentColor" strokeWidth="1.4" /></svg>
-      <span aria-hidden>Envío con <b>{pct}</b> · Andreani</span>
+      <span aria-hidden>{txt}</span>
     </p>
   );
 }
@@ -633,7 +632,7 @@ function Ficha({ prod, settings, flash, vacaciones, con3d, cerrando, tiro, sinEn
             {money(precio)}
             <EtiquetaStock estado={prod.stock_estado} className="en-ficha" />
           </p>
-          <CartelEnvio descuento={settings.envio_descuento} className="en-ficha" />
+          <CartelEnvio settings={settings} className="en-ficha" />
           {prod.colors?.length > 0 && (
             <>
               <div className="fila-label"><span>COLOR</span><span>{color}</span></div>
@@ -674,7 +673,7 @@ function Ficha({ prod, settings, flash, vacaciones, con3d, cerrando, tiro, sinEn
 }
 
 // ---------- Carrito ----------
-function Carrito({ cart, setCart, products, descuentoEnvio, faltaStock, setFaltaStock, vacaciones, onClose, onPay }) {
+function Carrito({ cart, setCart, products, settings, faltaStock, setFaltaStock, vacaciones, onClose, onPay }) {
   const total = cart.reduce((s, it) => s + it.price * it.qty, 0);
   const [noHayMas, setNoHayMas] = useState(null); // key del ítem que no puede sumar más
   const prodDe = (id) => products.find((p) => p.id === id);
@@ -731,7 +730,7 @@ function Carrito({ cart, setCart, products, descuentoEnvio, faltaStock, setFalta
           ))}
         </div>
         <div className="hoja-pie">
-          {cart.length > 0 && <CartelEnvio descuento={descuentoEnvio} className="en-carrito" />}
+          {cart.length > 0 && <CartelEnvio settings={settings} className="en-carrito" />}
           <div className="total"><span>Subtotal</span><b>{money(total)}</b></div>
           {vacaciones && <p className="nota">Estamos de vacaciones: las compras vuelven a abrir{vacaciones.vuelta ? ` el ${fechaLarga(vacaciones.vuelta)}` : " pronto"}.</p>}
           {trabado && <p className="nota">Sacá o ajustá las piezas marcadas para seguir.</p>}
@@ -750,8 +749,8 @@ function Pagar({ cart, settings, envios, vacaciones, pagos, onBack, onClose, fla
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
   const [envioId, setEnvioId] = useState(envios[0]?.id ?? null);
-  // Envío por Andreani: destino y modalidad (el precio lo calcula el servidor)
-  const [dest, setDest] = useState({ provincia: "", localidad: "", cp: "", modalidad: "domicilio", calle: "", numero: "", piso: "", sucursal: "" });
+  // Envío: destino y modalidad (el precio lo calcula el servidor)
+  const [dest, setDest] = useState({ provincia: "", localidad: "", cp: "", modalidad: "domicilio", calle: "", numero: "", piso: "", sucursal: "", sucursal_codigo: "", telefono: "" });
   const setD = (k, v) => setDest((d) => ({ ...d, [k]: v }));
   const [cotizando, setCotizando] = useState(false);
   const [cuponAbierto, setCuponAbierto] = useState(false);
@@ -809,14 +808,49 @@ function Pagar({ cart, settings, envios, vacaciones, pagos, onBack, onClose, fla
   }, [clave, cuponAplicado, envioId, destQ]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const andr = esAndreani ? q?.andreani : null;
+  // correo que lleva la modalidad elegida (si la tienda envía solo con Andreani, siempre es ese)
+  const correoDe = (m) => andr?.modalidades?.[m]?.correo || (settings.envio_andreani !== false ? "andreani" : "");
+  const correo = correoDe(dest.modalidad);
+  const correoNombre = correo ? nombreCorreo(correo) : "";
+  const porCorreo = correoNombre ? ` por ${correoNombre}` : "";
+  // sucursales cercanas al código postal; "" = la lista no está disponible y se escribe a mano
+  const cp4 = normalizarCp(dest.cp);
+  const claveSuc = esAndreani && dest.modalidad === "sucursal" && cp4.length === 4 ? `${cp4}|${correo || "andreani"}` : "";
+  const [suc, setSuc] = useState({ clave: "", lista: [] });
+  const [sucAMano, setSucAMano] = useState(false);
+  useEffect(() => {
+    setDest((d) => (d.sucursal_codigo ? { ...d, sucursal_codigo: "", sucursal: "" } : d));
+    setSucAMano(false);
+    if (!claveSuc) return;
+    let vivo = true;
+    const [cp, c] = claveSuc.split("|");
+    const t = setTimeout(() => {
+      fetch(`/api/sucursales?cp=${cp}&correo=${c}`)
+        .then((r) => r.json())
+        .then((j) => vivo && setSuc({ clave: claveSuc, lista: j.sucursales || [] }))
+        .catch(() => vivo && setSuc({ clave: claveSuc, lista: [] }));
+    }, 450);
+    return () => { vivo = false; clearTimeout(t); };
+  }, [claveSuc]);
+  const buscandoSuc = Boolean(claveSuc) && suc.clave !== claveSuc;
+  const listaSuc = claveSuc && suc.clave === claveSuc ? suc.lista : [];
+  const elegirSucursal = (v) => {
+    if (v === "otra") {
+      setSucAMano(true);
+      return setDest((d) => ({ ...d, sucursal_codigo: "", sucursal: "" }));
+    }
+    const s = listaSuc.find((x) => x.codigo === v);
+    setDest((d) => ({ ...d, sucursal_codigo: s?.codigo || "", sucursal: s ? `${s.nombre} — ${s.direccion}` : "" }));
+  };
   const subtotalLocal = cart.reduce((s, it) => s + it.price * it.qty, 0);
   const t = q || { subtotal: subtotalLocal, discount: 0, shipping_cost: costoEnvio(envio), total: subtotalLocal + costoEnvio(envio) };
   const envioTxt = useMemo(() => {
     const base = copiaEnvio(envio);
     if (!esAndreani || !base) return base;
     const lugar = [dest.localidad.trim(), dest.provincia].filter(Boolean).join(", ");
-    return { ...base, name: `Envío por Andreani ${dest.modalidad === "sucursal" ? "a sucursal" : "a domicilio"}${lugar ? ` (${lugar})` : ""}` };
-  }, [envio, esAndreani, dest.modalidad, dest.localidad, dest.provincia]);
+    const sucursalTxt = dest.modalidad === "sucursal" && dest.sucursal.trim() ? `: ${dest.sucursal.trim()}` : "";
+    return { ...base, name: `Envío${porCorreo} ${dest.modalidad === "sucursal" ? "a sucursal" : "a domicilio"}${sucursalTxt}${lugar ? ` (${lugar})` : ""}` };
+  }, [envio, esAndreani, dest.modalidad, dest.localidad, dest.provincia, dest.sucursal, porCorreo]);
   const text = useMemo(
     () => orderText(cart, { name, contact: [contact, email].filter(Boolean).join(" · "), note, envio: envioTxt, cupon: q?.cupon?.code, t }),
     [cart, name, contact, email, note, envioTxt, q, t]
@@ -854,7 +888,8 @@ function Pagar({ cart, settings, envios, vacaciones, pagos, onBack, onClose, fla
       if (dest.localidad.trim().length < 2) return setErr("Poné tu localidad.");
       if (normalizarCp(dest.cp).length !== 4) return setErr("Poné tu código postal (4 números).");
       if (dest.modalidad === "domicilio" && (!dest.calle.trim() || !dest.numero.trim())) return setErr("Poné la calle y el número de tu domicilio.");
-      if (dest.modalidad === "sucursal" && dest.sucursal.trim().length < 3) return setErr("Contanos a qué sucursal Andreani te lo mandamos.");
+      if (!telefonoDe(dest.telefono) && !telefonoDe(contact)) return setErr("Dejanos un teléfono (con código de área): el correo lo pide para entregarte el paquete.");
+      if (dest.modalidad === "sucursal" && !dest.sucursal_codigo && dest.sucursal.trim().length < 3) return setErr("Elegí a qué sucursal te lo mandamos.");
       if (!andr || andr.pendiente) return setErr("Estamos calculando tu envío. Probá de nuevo en un segundo.");
       if (!andr.coordinar && !andr.modalidades[dest.modalidad]) return setErr("Esa modalidad no está disponible para tu destino. Elegí la otra.");
     }
@@ -905,9 +940,9 @@ function Pagar({ cart, settings, envios, vacaciones, pagos, onBack, onClose, fla
             <div className="envio-and">
               {envios.length <= 1 && (
                 <div className="envio-head">
-                  <h4>Envío por Andreani</h4>
+                  <h4>Envío{settings.envio_andreani !== false ? " por Andreani" : ""}</h4>
                   <p>Lo calculamos según tu ubicación</p>
-                  <CartelEnvio descuento={settings.envio_descuento} className="en-pagar" />
+                  <CartelEnvio settings={settings} className="en-pagar" />
                 </div>
               )}
               <label>Provincia
@@ -930,7 +965,7 @@ function Pagar({ cart, settings, envios, vacaciones, pagos, onBack, onClose, fla
                   return (
                     <label key={m} className={"opcion-envio" + (dest.modalidad === m ? " on" : "")}>
                       <input type="radio" name="modalidad" checked={dest.modalidad === m} onChange={() => setD("modalidad", m)} />
-                      <span><b>{titulo}</b><small>{detalle}</small></span>
+                      <span><b>{op ? tituloModalidad(m, nombreCorreo(op.correo)) : titulo}</b><small>{op && settings.envio_andreani === false ? [nombreCorreo(op.correo), detalle].filter(Boolean).join(" · ") : detalle}</small></span>
                       <em>{precio}</em>
                     </label>
                   );
@@ -944,9 +979,25 @@ function Pagar({ cart, settings, envios, vacaciones, pagos, onBack, onClose, fla
                     <label>Piso / depto (opcional)<input value={dest.piso} onChange={(e) => setD("piso", e.target.value)} autoComplete="address-line2" /></label>
                   </div>
                 </>
+              ) : buscandoSuc ? (
+                <p className="nota">Buscando sucursales cerca tuyo…</p>
               ) : (
-                <label>¿A qué sucursal Andreani te lo mandamos?<input value={dest.sucursal} onChange={(e) => setD("sucursal", e.target.value)} placeholder="ej: Sucursal Córdoba Centro" /></label>
+                <>
+                  {listaSuc.length > 0 && (
+                    <label>¿A qué sucursal te lo mandamos?
+                      <select value={sucAMano ? "otra" : dest.sucursal_codigo} onChange={(e) => elegirSucursal(e.target.value)}>
+                        <option value="">Elegí una sucursal</option>
+                        {listaSuc.map((s) => <option key={s.codigo} value={s.codigo}>{s.nombre} — {s.direccion}{s.km != null ? ` (${s.km} km)` : ""}</option>)}
+                        <option value="otra">Otra (la escribo)</option>
+                      </select>
+                    </label>
+                  )}
+                  {(sucAMano || !listaSuc.length) && (
+                    <label>{listaSuc.length ? "¿Cuál?" : "¿A qué sucursal te lo mandamos?"}<input value={dest.sucursal} onChange={(e) => setD("sucursal", e.target.value)} placeholder="ej: Sucursal Córdoba Centro" /></label>
+                  )}
+                </>
               )}
+              <label>Teléfono para el correo{telefonoDe(contact) ? " (opcional: si no, usamos el de arriba)" : ""}<input type="tel" value={dest.telefono} onChange={(e) => setD("telefono", e.target.value.slice(0, 20))} inputMode="tel" autoComplete="tel-national" placeholder="ej: 387 555 1234" /></label>
               {andr?.coordinar && !esperando && <p className="nota">No pudimos calcular el envío automáticamente. Pagás solo las piezas y el envío lo coordinamos por mensaje.</p>}
               {andr?.gratis && !esperando && <p className="nota">¡Envío gratis en esta compra! ✦</p>}
             </div>
